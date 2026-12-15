@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
 COPY --from=uv /uv /uvx /usr/local/bin/
 RUN mkdir -p /workspace /opt/venv && chown -R ubuntu:ubuntu /workspace /opt/venv
 USER ubuntu
+RUN touch /home/ubuntu/.zshrc
 WORKDIR /workspace
 ENV PATH="/opt/venv/bin:$PATH"
 CMD ["zsh"]
