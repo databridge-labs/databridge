@@ -12,7 +12,7 @@ Connect heterogeneous data sources, transform records, validate data quality, an
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
 
-> DataBridge is under active development. The current foundation provides a Python package, CLI, YAML configuration validation, containerized workspace and automated checks. Pipeline execution and database connectors are not yet available.
+> DataBridge is under active development. The current foundation provides a Python package, CLI, YAML configuration validation, containerized workspace and automated checks. Read-only SQLite extraction into Arrow batches is implemented. End-to-end pipeline execution is not yet available. C++20 native execution is the approved direction; native data processing and Python bindings are not implemented yet.
 
 ## Overview
 
@@ -57,14 +57,18 @@ flowchart LR
 
 | Layer | Technology | Status |
 | --- | --- | --- |
-| Runtime | Python 3.12 | Available |
+| Control plane | Python 3.12 | Available |
+| Native execution | C++20, CMake, Ninja | Initial build scaffold |
+| Interoperability | pybind11, Arrow C Data Interface | Planned |
 | CLI | Typer | Initial commands |
 | Configuration | Pydantic, PyYAML | Initial SQLite-to-CSV schema |
-| Data processing | Apache Arrow, Polars | Planned |
-| Connectivity | SQLAlchemy, native drivers | Planned |
+| Data processing | Apache Arrow C++, Acero; existing PyArrow and Polars | Native processing planned |
+| Connectivity | SQLite; SQLAlchemy and additional drivers | SQLite extraction available |
 | Metadata | SQLite | Planned |
 | Operations console | Streamlit | Planned |
 | Development | Ubuntu 24.04, Docker Compose, uv | Available |
+
+See [native engine design](native/README.md) for the migration boundary and build instructions.
 
 ## Getting started
 
