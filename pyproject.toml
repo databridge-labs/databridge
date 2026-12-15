@@ -22,6 +22,11 @@ packages = ["src/databridge"]
 [tool.ruff]
 target-version = "py312"
 
+[tool.ruff.lint.per-file-ignores]
+# Bind mounts may expose ordinary Python modules as executable.
+"src/**/*.py" = ["EXE002"]
+"tests/**/*.py" = ["EXE002"]
+
 [tool.mypy]
 strict = true
 files = ["src/databridge"]
