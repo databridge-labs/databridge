@@ -19,11 +19,15 @@ class PipelineInfo(StrictModel):
     description: str = ""
 
 
+SQLiteType = Literal["int64", "float64", "string", "binary"]
+
+
 class SQLiteSource(StrictModel):
     type: Literal["sqlite"]
     path: str = Field(min_length=1)
     query: str = Field(min_length=1)
     parameters: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    column_types: dict[str, SQLiteType] | None = Field(default=None, alias="schema")
 
 
 class CsvDestination(StrictModel):

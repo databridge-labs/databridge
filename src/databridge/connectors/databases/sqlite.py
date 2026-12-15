@@ -33,29 +33,76 @@ class SQLiteConnector(SourceConnector):
                         raise ExtractionError(
                             "Source query has duplicate column names."
                         )
-                    yield self._batches(cursor, names, batch_size)
+                    declared = self.config.column_types
+                    schema = None
+                    if declared is not None:
+                        if set(declared) != set(names):
+                            raise ExtractionError(
+                                "Declared schema must match query columns."
+                            )
+                        schema = pa.schema(
+                            [(name, pa.type_for_alias(declared[name])) for name in names]
+                        )
+                    yield self._batches(cursor, names, batch_size, schema)
         except (sqlite3.Error, OSError, ValueError, pa.ArrowException):
             raise ExtractionError("SQLite extraction failed.") from None
 
     @staticmethod
     def _batches(
-        cursor: sqlite3.Cursor, names: list[str], batch_size: int
+        cursor: sqlite3.Cursor,
+        names: list[str],
+        batch_size: int,
+        declared_schema: pa.Schema | None = None,
     ) -> Iterator[pa.RecordBatch]:
         schema: pa.Schema | None = None
         while True:
             rows = cursor.fetchmany(batch_size)
             if not rows:
                 if schema is None:
-                    yield pa.RecordBatch.from_arrays(
-                        [pa.nulls(0) for _ in names], names=names
-                    )
+                    if declared_schema is not None:
+                        yield pa.RecordBatch.from_arrays(
+                            [pa.array([], type=field.type) for field in declared_schema],
+                            schema=declared_schema,
+                        )
+                    else:
+                        yield pa.RecordBatch.from_arrays(
+                            [pa.nulls(0) for _ in names], names=names
+                        )
                 return
-            arrays = [
-                pa.array([row[index] for row in rows]) for index in range(len(names))
-            ]
-            batch = pa.RecordBatch.from_arrays(arrays, names=names)
+            if declared_schema is None:
+                arrays = [
+                    pa.array([row[index] for row in rows])
+                    for index in range(len(names))
+                ]
+                batch = pa.RecordBatch.from_arrays(arrays, names=names)
+            else:
+                arrays = [
+                    _typed_array([row[index] for row in rows], field.type)
+                    for index, field in enumerate(declared_schema)
+                ]
+                batch = pa.RecordBatch.from_arrays(arrays, schema=declared_schema)
             if schema is None:
                 schema = batch.schema
             elif batch.schema != schema:
                 raise ExtractionError("SQLite result schema changed between batches.")
             yield batch
+
+
+def _typed_array(values: list[object], dtype: pa.DataType) -> pa.Array:
+    """Reject lossy conversions before constructing a declared Arrow array."""
+    for value in values:
+        if value is None:
+            continue
+        if pa.types.is_int64(dtype):
+            valid = type(value) is int
+        elif pa.types.is_float64(dtype):
+            valid = type(value) is float or (
+                isinstance(value, int) and int(float(value)) == value
+            )
+        elif pa.types.is_string(dtype):
+            valid = isinstance(value, str)
+        else:
+            valid = isinstance(value, bytes)
+        if not valid:
+            raise ExtractionError("SQLite value violates declared column type.")
+    return pa.array(values, type=dtype, safe=True)
