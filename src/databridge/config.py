@@ -23,9 +23,7 @@ class SQLiteSource(StrictModel):
     type: Literal["sqlite"]
     path: str = Field(min_length=1)
     query: str = Field(min_length=1)
-    parameters: dict[str, str | int | float | bool | None] = Field(
-        default_factory=dict
-    )
+    parameters: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
 
 
 class CsvDestination(StrictModel):
