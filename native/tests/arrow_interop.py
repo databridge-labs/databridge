@@ -5,6 +5,8 @@ import sys
 
 import pyarrow as pa
 
+from databridge.quality.completeness import check_completeness
+
 sys.path.insert(0, sys.argv[1])
 bridge = importlib.import_module("_databridge_arrow")
 
@@ -36,3 +38,10 @@ except ValueError:
     pass
 else:
     raise AssertionError("Unsupported dictionary column must fail explicitly")
+
+
+for candidate in (batch, batch.slice(1, 1), batch.slice(0, 0), mixed):
+    names = candidate.schema.names
+    assert check_completeness(candidate, names, native=True) == check_completeness(
+        candidate, names
+    )

@@ -31,3 +31,5 @@ ctest --test-dir build-native --output-on-failure
 ## Native completeness primitive
 
 The development extension exposes `column_null_counts(batch)` for trusted PyArrow RecordBatch exporters. It returns top-level null counts in column order, uses Arrow metadata when available and scans the validity bitmap when the count is unknown. Null arrays and sliced children are supported. Dictionary, union and run-end encoded columns are rejected explicitly; nested child nulls are not recursively counted. No raw pointers survive the call. This is not yet wired into pipeline validation or packaged wheels.
+
+The Python quality API now exposes `check_completeness(batch, required_columns, native=True)` for explicit native execution. The default PyArrow backend remains available; requesting native execution never silently falls back. The development CTest verifies backend parity. Full pipeline integration and native packaging remain pending.
