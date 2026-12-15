@@ -36,6 +36,11 @@ class Execution(StrictModel):
     batch_size: int = Field(default=50_000, ge=1, le=1_000_000)
 
 
+class TransformationConfig(StrictModel):
+    select: list[str] | None = None
+    rename: dict[str, str] = Field(default_factory=dict)
+
+
 class QualityConfig(StrictModel):
     required_columns: list[str] = Field(default_factory=list)
     backend: Literal["pyarrow", "native"] = "pyarrow"
@@ -47,6 +52,7 @@ class PipelineConfig(StrictModel):
     source: SQLiteSource
     destination: CsvDestination
     execution: Execution = Field(default_factory=Execution)
+    transformations: TransformationConfig = Field(default_factory=TransformationConfig)
     quality: QualityConfig = Field(default_factory=QualityConfig)
 
 

@@ -35,3 +35,5 @@ The development extension exposes `column_null_counts(batch)` for trusted PyArro
 The Python quality API now exposes `check_completeness(batch, required_columns, native=True)` for explicit native execution. The default PyArrow backend remains available; requesting native execution never silently falls back. The development CTest verifies backend parity. Full pipeline integration and native packaging remain pending.
 
 Streaming validation is available through `databridge.engine.validator.validate_batches`. Pipeline configuration accepts optional `quality.required_columns` and `quality.backend` (`pyarrow` or `native`). Schema drift and missing or null required columns fail explicitly. Consumers must stage output until all batches pass; destination orchestration is not yet implemented.
+
+The transformation stage supports metadata-only Arrow projection and renaming through `transform_batches`. Configuration uses `transformations.select` (optional ordered list) and `transformations.rename` (mapping applied after selection). Existing Arrow buffers are reused; custom C++ kernels are unnecessary for these operations. Quality checks should run after transformations.
