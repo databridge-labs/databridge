@@ -12,3 +12,6 @@ dist/
 build/
 output/
 logs/
+
+# Local input data
+/input/
