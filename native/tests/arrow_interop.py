@@ -1,0 +1,24 @@
+"""Exercise the native Arrow capsule boundary in the development build."""
+
+import importlib
+import sys
+
+import pyarrow as pa
+
+sys.path.insert(0, sys.argv[1])
+bridge = importlib.import_module("_databridge_arrow")
+
+batch = pa.record_batch({"id": [1, 2, 3], "name": ["a", None, "c"]})
+assert bridge.batch_shape(batch) == (3, 2)
+assert bridge.batch_shape(batch.slice(1, 1)) == (1, 2)
+assert bridge.batch_shape(batch.slice(0, 0)) == (0, 2)
+for _ in range(100):
+    assert bridge.batch_shape(batch) == (3, 2)
+assert batch.column(1).to_pylist() == ["a", None, "c"]
+for invalid in (object(), pa.array([1, 2])):
+    try:
+        bridge.batch_shape(invalid)
+    except (AttributeError, ValueError):
+        pass
+    else:
+        raise AssertionError("Expected invalid input to fail")

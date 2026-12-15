@@ -8,12 +8,13 @@ The existing Python extraction interface remains supported. Do not replace exist
 
 ## Current status
 
-This is a standalone C++ library build scaffold and smoke test only. It does not process data or expose Python bindings.
+The standalone library and smoke test are joined by an optional development-only CPython extension that inspects Arrow C Data Interface batch dimensions. It borrows exported capsules for the duration of a call, leaving release to the capsule owner. No data buffers are copied or retained. This is an interoperability probe, not a processing engine. Full Arrow C++ compute, pybind11 and wheel integration remain planned. The probe uses the ABI header from the existing locked PyArrow installation, avoiding a second Arrow runtime.
 
 ## Build inside the Ubuntu development container
 
 ```sh
-cmake -S native -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+uv sync --locked
+cmake -S native -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DDATABRIDGE_ARROW=ON -DPython3_EXECUTABLE=/opt/venv/bin/python
 cmake --build build-native
 ctest --test-dir build-native --output-on-failure
 ```

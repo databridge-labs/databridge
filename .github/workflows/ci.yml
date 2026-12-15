@@ -19,7 +19,7 @@ jobs:
       - run: docker compose run --rm databridge uv run --locked mypy
       - run: docker compose run --rm databridge uv run --locked pytest
       - run: docker compose run --rm databridge uv build
-      - run: docker compose run --rm databridge cmake -S native -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: docker compose run --rm databridge cmake -S native -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DDATABRIDGE_ARROW=ON -DPython3_EXECUTABLE=/opt/venv/bin/python
       - run: docker compose run --rm databridge cmake --build build-native
       - run: docker compose run --rm databridge ctest --test-dir build-native --output-on-failure
       - name: Restore runner workspace ownership
