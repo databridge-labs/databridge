@@ -1,38 +1,91 @@
-<p align="center">
-  <img src="https://avatars.githubusercontent.com/u/361218886?v=4" alt="DataBridge logo" width="120" />
-</p>
+<div align="center">
+  <img src="https://avatars.githubusercontent.com/u/361218886?v=4" alt="DataBridge logo" width="144" />
+  <h1>DataBridge</h1>
+  <p><strong>Open-source data integration engine</strong></p>
+  <p>Declarative pipelines. Columnar execution. Explicit data quality.</p>
+  <p>
+    <a href="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml"><img src="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache 2.0" /></a>
+    <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
+    <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white" alt="C++20" />
+    <img src="https://img.shields.io/badge/status-early%20development-lightgrey" alt="Early development" />
+  </p>
+  <p>
+    <a href="https://github.com/databridge-labs/docs">Documentation</a> ·
+    <a href="#getting-started">Getting started</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#roadmap">Roadmap</a> ·
+    <a href="https://github.com/databridge-labs/databridge/issues">Issues</a>
+  </p>
+</div>
 
-# DataBridge
+---
 
-**An open-source data integration platform with a Python control plane and a C++ execution layer.**
+DataBridge is a data integration engine designed to connect heterogeneous sources, transform columnar data, enforce quality rules and deliver reliable datasets through declarative pipelines.
 
-Connect heterogeneous data sources, transform records, validate data quality, and deliver reliable datasets through a common execution engine.
+It combines a Python control plane with a developing C++ execution layer built around the Apache Arrow ecosystem. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
-[Documentation](https://github.com/databridge-labs/docs) · [Architecture](https://github.com/databridge-labs/docs/blob/main/architecture/hybrid-execution.md) · [Roadmap](https://github.com/databridge-labs/docs/blob/main/project/roadmap.md) · [Issues](https://github.com/databridge-labs/databridge/issues)
+> [!IMPORTANT]
+> DataBridge is in early development. Configuration, SQLite extraction, Arrow batch interoperability, completeness checks, streaming validation, projection and renaming have passed CI. The complete pipeline runner, atomic CSV destination and Arrow C++/Acero integration are not yet available. APIs and configuration contracts may change.
 
-[![CI](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg)](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml)
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
-![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
-![Development environment](https://img.shields.io/badge/Ubuntu-24.04-E95420)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
+## Why DataBridge?
 
-> Early development: Python configuration, SQLite extraction, Arrow batch interoperability, native completeness, streaming validation, projection and renaming have passed CI. The native extension is experimental; full Arrow C++ linking, pybind11, Acero, atomic CSV loading and end-to-end execution are pending.
+Data integration should not require a new collection of one-off scripts for every dataset. DataBridge aims to provide a common foundation for repeatable, observable and extensible data workflows.
 
-## Overview
+| Principle | Design |
+| --- | --- |
+| Declarative pipelines | Validated YAML configuration rather than bespoke orchestration scripts |
+| Columnar processing | Apache Arrow record batches as the common interchange format |
+| Hybrid execution | Python orchestration with native execution adapters |
+| Explicit quality | Schema consistency and completeness checks, with broader rules planned |
+| Reliable delivery | Staged publication and explicit failure semantics, under development |
+| Extensibility | Connector contracts and a planned plugin ecosystem |
+| Local-first | No mandatory external control plane or cloud service |
 
-Data integration often starts with a collection of one-off scripts for querying databases, joining datasets and exporting reports. As these workflows grow, inconsistent schemas, duplicated logic and insufficient validation make them difficult to maintain.
+## Capabilities
 
-DataBridge aims to provide a reusable, vendor-neutral alternative: declarative pipelines, extensible connectors, columnar processing and explicit quality checks, without requiring a distributed computing platform or a hosted service.
+| Capability | Availability |
+| --- | --- |
+| YAML configuration and environment references | Implemented |
+| SQLite extraction with parameterized queries | Implemented |
+| Streaming Arrow record batches | Implemented |
+| Column projection and renaming | Implemented |
+| Schema consistency and required-column validation | Implemented |
+| Native Arrow batch interoperability and completeness | Experimental |
+| Atomic CSV destination and pipeline run command | Planned |
+| Arrow C++ Compute, Acero and pybind11 | Planned |
+| Additional connectors, scheduling, SDK and console | Planned |
 
-### Design principles
+## Pipeline configuration
 
-- **Reuse first:** use established compute kernels, drivers, formats and execution libraries; benchmark before adding custom algorithms.
-- **Portable:** develop in a consistent Linux container; retain native Python distribution as a goal.
-- **Extensible:** isolate source and destination implementations behind common contracts.
-- **Declarative:** describe pipelines using validated configuration rather than bespoke orchestration scripts.
-- **Reliable:** make validation failures explicit and publish outputs safely.
-- **Local-first:** avoid mandatory external services and keep credentials outside source control.
+Pipelines describe the source, destination and execution settings in a single configuration file. The following example is based on the repository's SQLite-to-CSV configuration:
+
+```yaml
+version: 1
+pipeline:
+  name: customers
+source:
+  type: sqlite
+  path: input/example.db
+  query: SELECT id, name FROM customers WHERE id >= :minimum_id
+  parameters:
+    minimum_id: 1
+destination:
+  type: csv
+  path: output/customers.csv
+  mode: error
+execution:
+  batch_size: 50000
+transformations:
+  select: [id, name]
+  rename:
+    id: customer_id
+quality:
+  required_columns: [customer_id, name]
+  backend: pyarrow
+```
+
+The configuration can be validated today. Running the complete pipeline and publishing the CSV are future capabilities; the example does not imply that a run command exists.
 
 ## Architecture
 
@@ -204,6 +257,9 @@ See the [project roadmap](https://github.com/databridge-labs/docs/blob/main/proj
 
 ## Troubleshooting
 
+<details>
+<summary>Common development environment issues</summary>
+
 | Symptom | Action |
 | --- | --- |
 | Docker daemon unavailable | Start Docker Desktop or Docker Engine. |
@@ -211,6 +267,8 @@ See the [project roadmap](https://github.com/databridge-labs/docs/blob/main/proj
 | EXE002 on mounted Python modules | Pull the current Ruff configuration, which accounts for bind-mount executable bits. |
 | Dependency mismatch | Run `uv sync` inside the container. |
 | Workspace permission errors | Check host ownership and Docker file sharing; avoid running as root as a blanket fix. |
+
+</details>
 
 ## Contributing
 
