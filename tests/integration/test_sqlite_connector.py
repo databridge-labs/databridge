@@ -106,7 +106,9 @@ def test_declared_schema(
     )
     with SQLiteConnector(config).open_batches(1) as stream:
         batches = list(stream)
-    assert all(batch.schema.field("x").type == pa.type_for_alias(dtype) for batch in batches)
+    assert all(
+        batch.schema.field("x").type == pa.type_for_alias(dtype) for batch in batches
+    )
     values = [value for batch in batches for value in batch.column(0).to_pylist()]
     assert values == expected
 
