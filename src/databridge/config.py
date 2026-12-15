@@ -36,12 +36,18 @@ class Execution(StrictModel):
     batch_size: int = Field(default=50_000, ge=1, le=1_000_000)
 
 
+class QualityConfig(StrictModel):
+    required_columns: list[str] = Field(default_factory=list)
+    backend: Literal["pyarrow", "native"] = "pyarrow"
+
+
 class PipelineConfig(StrictModel):
     version: Literal[1]
     pipeline: PipelineInfo
     source: SQLiteSource
     destination: CsvDestination
     execution: Execution = Field(default_factory=Execution)
+    quality: QualityConfig = Field(default_factory=QualityConfig)
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
