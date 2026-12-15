@@ -33,3 +33,8 @@ files = ["src/databridge"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# PyArrow does not consistently ship complete typing information.
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true

@@ -7,3 +7,7 @@ class DataBridgeError(Exception):
 
 class ConfigurationError(DataBridgeError):
     """Invalid pipeline configuration."""
+
+
+class ExtractionError(DataBridgeError):
+    """Source extraction failed."""

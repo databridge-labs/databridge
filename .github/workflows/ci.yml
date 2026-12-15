@@ -13,11 +13,11 @@ jobs:
       - name: Prepare workspace ownership for non-root container
         run: sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
       - run: docker compose build
-      - run: docker compose run --rm databridge uv sync
-      - run: docker compose run --rm databridge uv run ruff check .
-      - run: docker compose run --rm databridge uv run ruff format --check .
-      - run: docker compose run --rm databridge uv run mypy
-      - run: docker compose run --rm databridge uv run pytest
+      - run: docker compose run --rm databridge uv sync --locked
+      - run: docker compose run --rm databridge uv run --locked ruff check .
+      - run: docker compose run --rm databridge uv run --locked ruff format --check .
+      - run: docker compose run --rm databridge uv run --locked mypy
+      - run: docker compose run --rm databridge uv run --locked pytest
       - run: docker compose run --rm databridge uv build
       - name: Restore runner workspace ownership
         if: always()
