@@ -1,76 +1,95 @@
 # DataBridge
 
-**Connect. Transform. Deliver.**
+**A configuration-driven data integration platform.**
 
-DataBridge is a cloud-agnostic, configuration-driven data integration project designed to connect data sources, transform records, enforce data quality and deliver reliable outputs.
+Connect heterogeneous data sources, transform records, validate data quality, and deliver reliable datasets through a common execution engine.
 
-> **Status: v0.1.0 development foundation.** The CLI, development container and package build have been verified locally on Windows using Docker. The ETL engine is not yet implemented.
+[Documentation](https://github.com/databridge-labs/docs) · [Architecture](https://github.com/databridge-labs/docs/blob/main/architecture/system-design.md) · [Roadmap](https://github.com/databridge-labs/docs/blob/main/project/roadmap.md) · [Issues](https://github.com/databridge-labs/databridge/issues)
+
+[![CI](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg)](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
+![Development environment](https://img.shields.io/badge/Ubuntu-24.04-E95420)
+![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
+
+> DataBridge is under active development. The current foundation provides a Python package, CLI, containerized workspace and automated checks. Pipeline execution and database connectors are not yet available.
+
+## Overview
+
+Data integration often starts with a collection of one-off scripts for querying databases, joining datasets and exporting reports. As these workflows grow, inconsistent schemas, duplicated logic and insufficient validation make them difficult to maintain.
+
+DataBridge aims to provide a reusable, vendor-neutral alternative: declarative pipelines, extensible connectors, columnar processing and explicit quality checks, without requiring a distributed computing platform or a hosted service.
+
+### Design principles
+
+- **Portable:** develop in a consistent Linux container; retain native Python distribution as a goal.
+- **Extensible:** isolate source and destination implementations behind common contracts.
+- **Declarative:** describe pipelines using validated configuration rather than bespoke orchestration scripts.
+- **Reliable:** make validation failures explicit and publish outputs safely.
+- **Local-first:** avoid mandatory external services and keep credentials outside source control.
 
 ## Architecture
 
+The following diagram describes the target architecture, not the currently implemented feature set.
+
 ```mermaid
 flowchart LR
-    A[Sources] --> B[Arrow batches]
-    B --> C[Transformations]
-    C --> D[Quality checks]
-    D --> E[Destinations]
+    subgraph Interfaces
+        CLI[CLI]
+        SDK[Python SDK]
+        UI[Operations console]
+    end
+    CLI --> Control
+    SDK --> Control
+    UI --> Control
+    Control[Configuration and orchestration] --> Extract
+    subgraph Engine[DataBridge engine]
+        Extract[Extract] --> Arrow[Arrow batches]
+        Arrow --> Transform[Transform]
+        Transform --> Validate[Validate]
+        Validate --> Load[Load]
+    end
+    Sources[(Sources)] --> Extract
+    Load --> Destinations[(Destinations)]
+    Control -.-> Metadata[(Run metadata)]
+    Validate -.-> Metadata
 ```
 
-The diagram represents the target architecture. The first planned pipeline is SQLite → Arrow → validation → CSV.
+| Layer | Technology | Status |
+| --- | --- | --- |
+| Runtime | Python 3.12 | Available |
+| CLI | Typer | Initial commands |
+| Configuration | Pydantic, PyYAML | Planned |
+| Data processing | Apache Arrow, Polars | Planned |
+| Connectivity | SQLAlchemy, native drivers | Planned |
+| Metadata | SQLite | Planned |
+| Operations console | Streamlit | Planned |
+| Development | Ubuntu 24.04, Docker Compose, uv | Available |
 
-## Technology stack
+## Getting started
 
-| Component | Technology |
-| --- | --- |
-| Development environment | Ubuntu 24.04 LTS, Docker Compose, Zsh |
-| Runtime | Python 3.12 |
-| Dependencies | uv |
-| Packaging | Hatchling |
-| CLI | Typer |
-| Planned processing | Polars, PyArrow |
-| Planned configuration | Pydantic, PyYAML |
-| Planned connectivity | SQLAlchemy and native drivers |
-| Quality tooling | Ruff, mypy, pytest |
-| CI | GitHub Actions |
+### Prerequisites
 
-## Quick start
+Install [Git](https://git-scm.com/) and [Docker](https://docs.docker.com/get-docker/) with Docker Compose. On Windows, use Docker Desktop in Linux container mode. On Fedora and other Linux distributions, Docker Engine with the Compose plugin is sufficient. Host Python is not required.
 
-### 1. Prerequisites
-
-- Git.
-- Docker Desktop with Linux containers on Windows or macOS, or Docker Engine with the Compose plugin on Linux (including Fedora).
-- VS Code and the Dev Containers extension are optional.
-
-Start Docker and verify it from your host terminal (PowerShell, Bash or Zsh):
+Verify Docker from your host terminal:
 
 ```sh
 docker version
 docker compose version
 ```
 
-You do not need Python or uv installed on the host for container-based development.
+### Container development (recommended)
 
-### 2. Clone and build
-
-Run on the host:
+Clone the repository and build the development image from PowerShell, Bash or Zsh:
 
 ```sh
 git clone https://github.com/databridge-labs/databridge.git
 cd databridge
 docker compose build
-```
-
-### 3. Enter the Ubuntu container
-
-```sh
 docker compose run --rm databridge
 ```
 
-The shell prompt will change to the container's Zsh prompt. The repository is mounted at `/workspace`; the Python environment is stored in a named Docker volume at `/opt/venv`.
-
-### 4. Install dependencies and run
-
-Run **inside the container**:
+The final command opens an Ubuntu Zsh session. Run the following **inside the container**:
 
 ```sh
 uv sync
@@ -78,16 +97,30 @@ uv run databridge version
 uv run databridge --help
 ```
 
-Expected version: `0.1.0`. The CLI currently exposes the `version` command and help; pipeline execution is not available yet.
+The version command currently reports `0.1.0`. Exit with `exit` when finished.
 
-### 5. Verify the development environment
+The repository is mounted at `/workspace`. The Python environment is retained in a named Docker volume at `/opt/venv`, so removing an interactive container does not remove the source tree or dependency volume.
 
-Inside the container:
+### VS Code Dev Containers
+
+Open the cloned folder in VS Code, install the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers), and select **Dev Containers: Reopen in Container** from the command palette. The workspace configuration provisions the development environment and runs dependency synchronization.
+
+### Native development
+
+For contributors with Python 3.12 and [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
-cat /etc/os-release
-python3 --version
-uv --version
+uv sync
+uv run databridge --help
+```
+
+Native development is optional. Full cross-platform compatibility has not yet been verified.
+
+## Development workflow
+
+Run these checks inside the development container:
+
+```sh
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
@@ -95,34 +128,15 @@ uv run pytest
 uv build
 ```
 
-The initial local verification passed two unit tests, linting, formatting, strict type checking and package building. Build artifacts are written to `dist/`.
+The initial foundation was verified locally using Docker on Windows: both CLI tests passed, as did linting, formatting, strict type checking and source/wheel builds. Package artifacts are generated in `dist/`.
 
-### 6. Exit
-
-```sh
-exit
-```
-
-The disposable container is removed automatically. Your source files remain on the host, and the named dependency volume is retained.
-
-## Run commands without entering the container
-
-From the host repository directory:
+To run a single command directly from the host:
 
 ```sh
-docker compose run --rm databridge uv sync
-docker compose run --rm databridge uv run databridge version
 docker compose run --rm databridge uv run pytest
-docker compose run --rm databridge uv build
 ```
 
-## VS Code development
-
-Open the cloned folder in VS Code, install the Dev Containers extension, and select **Dev Containers: Reopen in Container** from the command palette. The configuration installs Python and Ruff editor extensions and runs `uv sync` after creation.
-
-## Update your workspace
-
-Exit any running interactive container before updating the repository. On the host, review local changes and pull:
+To update an existing checkout, exit the interactive container, review local changes and run:
 
 ```sh
 git status
@@ -131,70 +145,64 @@ docker compose build
 docker compose run --rm databridge uv sync
 ```
 
-Rebuild when the Dockerfile changes. If Git reports local changes or diverged history, resolve those before pulling; do not discard your work.
+Rebuild when the Dockerfile changes. Resolve local changes or diverged history before pulling. Commit intentional dependency changes together with the generated `uv.lock`; use `uv sync --locked` once a current lockfile is tracked.
 
-## Dependency reproducibility
-
-`uv sync` creates or updates `uv.lock`. Commit the generated lockfile when intentionally changing dependencies. Once it is tracked and current, use `uv sync --locked` for reproducible installs. CI should enforce locked installs after the lockfile is committed.
-
-## Native development (optional)
-
-With Python 3.12 and uv installed locally:
-
-```sh
-uv sync
-uv run databridge --help
-uv run pytest
-```
-
-Container development is the standard workflow. Native compatibility on all supported operating systems has not yet been verified.
-
-## Troubleshooting
-
-| Problem | Resolution |
-| --- | --- |
-| Docker daemon unavailable | Start Docker Desktop or Docker Engine. |
-| Zsh first-run prompt | Press 0 if using an old image; rebuild to use the initialized startup file. |
-| EXE002 on mounted Python files | Pull the latest configuration; source and test modules have a targeted exception for bind-mount permissions. |
-| Dependencies out of date | Run `uv sync` inside the container. |
-| Permission denied on mounted files | Check host ownership and Docker file sharing; do not switch to root as a blanket workaround. |
-
-## Repository layout
+## Project layout
 
 ```text
 databridge/
-├── .devcontainer/devcontainer.json
-├── .github/workflows/ci.yml
-├── src/databridge/
+├── .devcontainer/             # VS Code container configuration
+├── .github/workflows/        # Continuous integration
+├── src/databridge/           # Python package
 │   ├── __init__.py
 │   ├── __main__.py
 │   ├── cli.py
 │   ├── exceptions.py
 │   └── py.typed
-├── tests/unit/test_cli.py
-├── .dockerignore
-├── .env.example
-├── .gitignore
-├── .python-version
-├── compose.yaml
-├── Dockerfile
-├── pyproject.toml
+├── tests/unit/               # Unit tests
+├── compose.yaml              # Development services
+├── Dockerfile                # Ubuntu development image
+├── pyproject.toml            # Package and tool configuration
 └── README.md
 ```
 
+Additional engine modules will be introduced as their functionality is implemented.
+
 ## Roadmap
 
-- [x] Ubuntu development container and initial Python package
-- [x] CLI smoke tests and local package build
-- [ ] Configuration models, YAML loader and secret resolution
-- [ ] Connector interfaces and SQLite source
-- [ ] Arrow extraction and quality validation
-- [ ] Atomic CSV destination and end-to-end execution
-- [ ] Additional databases, transformations and destinations
-- [ ] Incremental execution, operations console and scheduling
+| Milestone | Scope |
+| --- | --- |
+| Foundation | Container workspace, Python package, CLI, CI |
+| First pipeline | SQLite source, Arrow batches, validation, atomic CSV export |
+| Core integration | PostgreSQL, MySQL, ClickHouse, Excel |
+| Data processing | Multi-source joins, transformations, quality rules, Parquet |
+| Advanced execution | Incremental extraction, checkpoints, scheduling and recovery |
+| Operations | Streamlit console, execution history, additional connectors and plugins |
 
-## Documentation and contributing
+See the [project roadmap](https://github.com/databridge-labs/docs/blob/main/project/roadmap.md) for the broader release plan. Milestones are targets, not release commitments.
 
-See the [DataBridge documentation repository](https://github.com/databridge-labs/docs) for architecture, requirements and the roadmap. Keep changes focused, add tests, run the verification commands above and document limitations.
+## Troubleshooting
 
-Never commit credentials, private datasets or proprietary code. Use environment variables for secrets. License selection and ownership review remain pending; public visibility alone does not grant an open-source license.
+| Symptom | Action |
+| --- | --- |
+| Docker daemon unavailable | Start Docker Desktop or Docker Engine. |
+| Zsh first-run prompt | Rebuild the image; on an older image, select 0 to continue. |
+| EXE002 on mounted Python modules | Pull the current Ruff configuration, which accounts for bind-mount executable bits. |
+| Dependency mismatch | Run `uv sync` inside the container. |
+| Workspace permission errors | Check host ownership and Docker file sharing; avoid running as root as a blanket fix. |
+
+## Contributing
+
+Read the [architecture and development documentation](https://github.com/databridge-labs/docs) before proposing structural changes. Keep changes focused, add regression tests, run the development checks and document new behavior or limitations.
+
+Report reproducible defects through [GitHub Issues](https://github.com/databridge-labs/databridge/issues). Do not include credentials, private datasets or sensitive logs in issues or commits.
+
+## Security and licensing
+
+Use environment variables for credentials and least-privilege database accounts. Never commit proprietary source code, customer data or secrets.
+
+The project is intended for open-source distribution. License selection and ownership review are pending; public repository visibility does not itself grant a license.
+
+---
+
+Maintained by [DataBridge Labs](https://github.com/databridge-labs).
