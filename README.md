@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://avatars.githubusercontent.com/u/361218886?v=4" alt="DataBridge logo" width="120" />
+</p>
+
 # DataBridge
 
 **An open-source data integration platform with a Python control plane and a C++ execution layer.**
