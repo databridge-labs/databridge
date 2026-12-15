@@ -46,8 +46,9 @@ def test_no_clobber(tmp_path: Path) -> None:
     target = tmp_path / "output.csv"
     target.write_text("original")
     config = CsvDestination(type="csv", path=str(target))
-    with pytest.raises(DestinationError):
+    with pytest.raises(DestinationError) as error:
         write_csv([pa.record_batch([[1]], names=["id"])], config)
+    assert error.value.code == "destination_exists"
     assert target.read_text() == "original"
     assert list(tmp_path.iterdir()) == [target]
 
@@ -63,6 +64,17 @@ def test_empty_batch(tmp_path: Path) -> None:
 def test_missing_schema(tmp_path: Path) -> None:
     target = tmp_path / "output.csv"
     config = CsvDestination(type="csv", path=str(target))
-    with pytest.raises(DestinationError):
+    with pytest.raises(DestinationError) as error:
         write_csv([], config)
+    assert error.value.code == "missing_schema"
+    assert not list(tmp_path.iterdir())
+
+
+def test_missing_parent(tmp_path: Path) -> None:
+    target = tmp_path / "missing" / "output.csv"
+    config = CsvDestination(type="csv", path=str(target))
+    with pytest.raises(DestinationError) as error:
+        write_csv([pa.record_batch([[1]], names=["id"])], config)
+    assert error.value.code == "path_missing"
+    assert str(target) not in str(error.value)
     assert not list(tmp_path.iterdir())

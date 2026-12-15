@@ -15,6 +15,10 @@ from databridge.exceptions import DataBridgeError
 class DestinationError(DataBridgeError):
     """Destination staging or publication failed."""
 
+    def __init__(self, message: str, *, code: str = "destination_failed") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
     """Publish only after all batches succeed; return the number of rows."""
@@ -34,12 +38,17 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                         schema = batch.schema
                         writer = csv.CSVWriter(stream, schema)
                     elif not schema.equals(batch.schema, check_metadata=True):
-                        raise DestinationError("Destination schema changed.")
-                    assert writer is not None
+                        raise DestinationError(
+                            "Destination schema changed.", code="schema_changed"
+                        )
+                    if writer is None:
+                        raise DestinationError("CSV writer was not initialized.")
                     writer.write_batch(batch)
                     rows += batch.num_rows
                 if writer is None:
-                    raise DestinationError("No destination schema was provided.")
+                    raise DestinationError(
+                        "No destination schema was provided.", code="missing_schema"
+                    )
             finally:
                 if writer is not None:
                     writer.close()
@@ -50,8 +59,24 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
         else:
             os.link(temporary, target)
         return rows
-    except (OSError, pa.ArrowException):
-        raise DestinationError("Unable to write or publish CSV destination.") from None
+    except FileExistsError:
+        raise DestinationError(
+            "Destination already exists.", code="destination_exists"
+        ) from None
+    except FileNotFoundError:
+        raise DestinationError(
+            "Destination path or staging file is missing.", code="path_missing"
+        ) from None
+    except PermissionError:
+        raise DestinationError(
+            "Destination access denied.", code="permission_denied"
+        ) from None
+    except pa.ArrowException:
+        raise DestinationError(
+            "CSV serialization failed.", code="serialization_failed"
+        ) from None
+    except OSError:
+        raise DestinationError("Destination filesystem operation failed.") from None
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
