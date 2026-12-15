@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare workspace ownership for non-root container
+        run: sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
       - run: docker compose build
       - run: docker compose run --rm databridge uv sync
       - run: docker compose run --rm databridge uv run ruff check .
@@ -17,3 +19,6 @@ jobs:
       - run: docker compose run --rm databridge uv run mypy
       - run: docker compose run --rm databridge uv run pytest
       - run: docker compose run --rm databridge uv build
+      - name: Restore runner workspace ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
