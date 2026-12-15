@@ -27,3 +27,7 @@ ctest --test-dir build-native --output-on-failure
 4. Integrate that operation into the SQLite-to-CSV vertical slice.
 5. Benchmark against existing PyArrow/Polars operations before adding custom kernels.
 6. Add native packaging, sanitizers and platform CI before distribution.
+
+## Native completeness primitive
+
+The development extension exposes `column_null_counts(batch)` for trusted PyArrow RecordBatch exporters. It returns top-level null counts in column order, uses Arrow metadata when available and scans the validity bitmap when the count is unknown. Null arrays and sliced children are supported. Dictionary, union and run-end encoded columns are rejected explicitly; nested child nulls are not recursively counted. No raw pointers survive the call. This is not yet wired into pipeline validation or packaged wheels.

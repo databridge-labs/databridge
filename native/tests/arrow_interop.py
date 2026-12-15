@@ -22,3 +22,17 @@ for invalid in (object(), pa.array([1, 2])):
         pass
     else:
         raise AssertionError("Expected invalid input to fail")
+
+assert bridge.column_null_counts(batch) == [0, 1]
+assert bridge.column_null_counts(batch.slice(1, 1)) == [0, 1]
+assert bridge.column_null_counts(batch.slice(0, 0)) == [0, 0]
+mixed = pa.record_batch({"nulls": pa.nulls(3), "ints": [None, 2, None]})
+assert bridge.column_null_counts(mixed) == [3, 2]
+assert bridge.column_null_counts(mixed.slice(1, 2)) == [2, 1]
+dictionary = pa.record_batch({"encoded": pa.array(["a", None]).dictionary_encode()})
+try:
+    bridge.column_null_counts(dictionary)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Unsupported dictionary column must fail explicitly")
