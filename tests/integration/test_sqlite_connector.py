@@ -2,6 +2,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pyarrow as pa
 import pytest
 
 from databridge.config import SQLiteSource
@@ -96,11 +97,16 @@ def test_declared_schema(
     database: Path, query: str, dtype: str, expected: list[object]
 ) -> None:
     config = SQLiteSource.model_validate(
-        {"type": "sqlite", "path": str(database), "query": query, "schema": {"x": dtype}}
+        {
+            "type": "sqlite",
+            "path": str(database),
+            "query": query,
+            "schema": {"x": dtype},
+        }
     )
     with SQLiteConnector(config).open_batches(1) as stream:
         batches = list(stream)
-    assert all(str(batch.schema.field("x").type) == dtype for batch in batches)
+    assert all(batch.schema.field("x").type == pa.type_for_alias(dtype) for batch in batches)
     values = [value for batch in batches for value in batch.column(0).to_pylist()]
     assert values == expected
 
@@ -115,7 +121,12 @@ def test_declared_schema(
 )
 def test_declared_schema_rejects_loss(database: Path, query: str, dtype: str) -> None:
     config = SQLiteSource.model_validate(
-        {"type": "sqlite", "path": str(database), "query": query, "schema": {"x": dtype}}
+        {
+            "type": "sqlite",
+            "path": str(database),
+            "query": query,
+            "schema": {"x": dtype},
+        }
     )
     with (
         pytest.raises(ExtractionError, match="declared column type"),

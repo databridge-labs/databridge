@@ -41,7 +41,10 @@ class SQLiteConnector(SourceConnector):
                                 "Declared schema must match query columns."
                             )
                         schema = pa.schema(
-                            [(name, pa.type_for_alias(declared[name])) for name in names]
+                            [
+                                (name, pa.type_for_alias(declared[name]))
+                                for name in names
+                            ]
                         )
                     yield self._batches(cursor, names, batch_size, schema)
         except (sqlite3.Error, OSError, ValueError, pa.ArrowException):
@@ -61,7 +64,10 @@ class SQLiteConnector(SourceConnector):
                 if schema is None:
                     if declared_schema is not None:
                         yield pa.RecordBatch.from_arrays(
-                            [pa.array([], type=field.type) for field in declared_schema],
+                            [
+                                pa.array([], type=field.type)
+                                for field in declared_schema
+                            ],
                             schema=declared_schema,
                         )
                     else:
