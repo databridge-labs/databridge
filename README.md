@@ -9,6 +9,7 @@ Connect heterogeneous data sources, transform records, validate data quality, an
 [![CI](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg)](https://github.com/databridge-labs/databridge/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
 ![Development environment](https://img.shields.io/badge/Ubuntu-24.04-E95420)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
 
 > DataBridge is under active development. The current foundation provides a Python package, CLI, YAML configuration validation, containerized workspace and automated checks. Pipeline execution and database connectors are not yet available.
@@ -209,7 +210,7 @@ Report reproducible defects through [GitHub Issues](https://github.com/databridg
 
 Use environment variables for credentials and least-privilege database accounts. Never commit proprietary source code, customer data or secrets.
 
-The project is intended for open-source distribution. License selection and ownership review are pending; public repository visibility does not itself grant a license.
+DataBridge is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE), [Contributing](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md).
 
 ---
 
