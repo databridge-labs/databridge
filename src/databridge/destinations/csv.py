@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import pyarrow as pa
-import pyarrow.csv as csv
+from pyarrow import csv
 
 from databridge.config import CsvDestination
 from databridge.exceptions import DataBridgeError
