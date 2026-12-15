@@ -30,7 +30,9 @@ class SQLiteConnector(SourceConnector):
                         raise ExtractionError("Source query must return columns.")
                     names = [column[0] for column in cursor.description]
                     if len(names) != len(set(names)):
-                        raise ExtractionError("Source query has duplicate column names.")
+                        raise ExtractionError(
+                            "Source query has duplicate column names."
+                        )
                     yield self._batches(cursor, names, batch_size)
         except (sqlite3.Error, OSError, ValueError, pa.ArrowException):
             raise ExtractionError("SQLite extraction failed.") from None

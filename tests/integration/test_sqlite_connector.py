@@ -44,9 +44,11 @@ def test_empty(database: Path) -> None:
 
 def test_missing(tmp_path: Path) -> None:
     path = tmp_path / "missing.db"
-    with pytest.raises(ExtractionError):
-        with SQLiteConnector(source(path, "SELECT 1")).open_batches(2):
-            pass
+    with (
+        pytest.raises(ExtractionError),
+        SQLiteConnector(source(path, "SELECT 1")).open_batches(2),
+    ):
+        pass
     assert not path.exists()
 
 
@@ -54,13 +56,17 @@ def test_missing(tmp_path: Path) -> None:
     "query", ["DELETE FROM items", "SELECT 1 AS x, 2 AS x", "SELECT invalid FROM items"]
 )
 def test_invalid_query(database: Path, query: str) -> None:
-    with pytest.raises(ExtractionError):
-        with SQLiteConnector(source(database, query)).open_batches(2) as stream:
-            list(stream)
+    with (
+        pytest.raises(ExtractionError),
+        SQLiteConnector(source(database, query)).open_batches(2) as stream,
+    ):
+        list(stream)
 
 
 def test_schema_drift(database: Path) -> None:
     config = source(database, "SELECT CASE id WHEN 1 THEN 1 ELSE 'x' END FROM items")
-    with pytest.raises(ExtractionError):
-        with SQLiteConnector(config).open_batches(1) as stream:
-            list(stream)
+    with (
+        pytest.raises(ExtractionError),
+        SQLiteConnector(config).open_batches(1) as stream,
+    ):
+        list(stream)
