@@ -1,0 +1,85 @@
+"""Validated configuration for the initial SQLite-to-CSV pipeline."""
+
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from databridge.exceptions import ConfigurationError
+from databridge.security.secrets import resolve_environment
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class PipelineInfo(StrictModel):
+    name: str = Field(min_length=1)
+    description: str = ""
+
+
+class SQLiteSource(StrictModel):
+    type: Literal["sqlite"]
+    path: str = Field(min_length=1)
+    query: str = Field(min_length=1)
+    parameters: dict[str, str | int | float | bool | None] = Field(
+        default_factory=dict
+    )
+
+
+class CsvDestination(StrictModel):
+    type: Literal["csv"]
+    path: str = Field(min_length=1)
+    mode: Literal["overwrite", "error"] = "error"
+
+
+class Execution(StrictModel):
+    batch_size: int = Field(default=50_000, ge=1, le=1_000_000)
+
+
+class PipelineConfig(StrictModel):
+    version: Literal[1]
+    pipeline: PipelineInfo
+    source: SQLiteSource
+    destination: CsvDestination
+    execution: Execution = Field(default_factory=Execution)
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Reject duplicate mapping keys rather than silently replacing values."""
+
+
+def _construct_mapping(
+    loader: UniqueKeyLoader, node: yaml.MappingNode
+) -> dict[object, object]:
+    result: dict[object, object] = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node)
+        if not isinstance(key, str) or key in result:
+            raise ConfigurationError("YAML mapping keys must be unique strings.")
+        result[key] = loader.construct_object(value_node)
+    return result
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping
+)
+
+
+def load_config(path: Path) -> PipelineConfig:
+    """Load a bounded YAML document without exposing configuration values."""
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ConfigurationError("Configuration exceeds 1 MiB.")
+        data = yaml.load(raw.decode("utf-8"), Loader=UniqueKeyLoader)
+        return PipelineConfig.model_validate(resolve_environment(data))
+    except (OSError, UnicodeError, yaml.YAMLError, RecursionError):
+        raise ConfigurationError("Unable to read a valid YAML configuration.") from None
+    except ValidationError as exc:
+        count = exc.error_count()
+        raise ConfigurationError(
+            f"Configuration failed validation ({count} error(s))."
+        ) from None

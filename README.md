@@ -11,7 +11,7 @@ Connect heterogeneous data sources, transform records, validate data quality, an
 ![Development environment](https://img.shields.io/badge/Ubuntu-24.04-E95420)
 ![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
 
-> DataBridge is under active development. The current foundation provides a Python package, CLI, containerized workspace and automated checks. Pipeline execution and database connectors are not yet available.
+> DataBridge is under active development. The current foundation provides a Python package, CLI, YAML configuration validation, containerized workspace and automated checks. Pipeline execution and database connectors are not yet available.
 
 ## Overview
 
@@ -58,7 +58,7 @@ flowchart LR
 | --- | --- | --- |
 | Runtime | Python 3.12 | Available |
 | CLI | Typer | Initial commands |
-| Configuration | Pydantic, PyYAML | Planned |
+| Configuration | Pydantic, PyYAML | Initial SQLite-to-CSV schema |
 | Data processing | Apache Arrow, Polars | Planned |
 | Connectivity | SQLAlchemy, native drivers | Planned |
 | Metadata | SQLite | Planned |
@@ -96,6 +96,14 @@ uv sync
 uv run databridge version
 uv run databridge --help
 ```
+
+Validate the example pipeline without connecting to a database:
+
+```sh
+uv run databridge validate examples/pipelines/sqlite-to-csv.yaml
+```
+
+The initial configuration schema supports a single SQLite source and CSV destination. Execution is not implemented yet. Environment references use `${VARIABLE}` in string values.
 
 The version command currently reports `0.1.0`. Exit with `exit` when finished.
 

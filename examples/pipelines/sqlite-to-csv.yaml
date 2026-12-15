@@ -1,0 +1,15 @@
+version: 1
+pipeline:
+  name: example
+source:
+  type: sqlite
+  path: input/example.db
+  query: SELECT id, name FROM customers WHERE id >= :minimum_id
+  parameters:
+    minimum_id: 1
+destination:
+  type: csv
+  path: output/customers.csv
+  mode: error
+execution:
+  batch_size: 50000
