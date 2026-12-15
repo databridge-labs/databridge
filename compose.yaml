@@ -1,0 +1,13 @@
+services:
+  databridge:
+    build:
+      context: .
+      target: development
+    volumes:
+      - .:/workspace
+      - python-env:/opt/venv
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+volumes:
+  python-env:

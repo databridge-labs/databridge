@@ -1,0 +1,21 @@
+{
+  "name": "DataBridge Ubuntu",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "databridge",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "ubuntu",
+  "postCreateCommand": "uv sync",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/venv/bin/python",
+        "terminal.integrated.defaultProfile.linux": "zsh"
+      }
+    }
+  }
+}

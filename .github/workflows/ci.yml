@@ -1,0 +1,19 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose run --rm databridge uv sync
+      - run: docker compose run --rm databridge uv run ruff check .
+      - run: docker compose run --rm databridge uv run ruff format --check .
+      - run: docker compose run --rm databridge uv run mypy
+      - run: docker compose run --rm databridge uv run pytest
+      - run: docker compose run --rm databridge uv build
