@@ -135,3 +135,23 @@ def test_declared_schema_rejects_loss(database: Path, query: str, dtype: str) ->
         SQLiteConnector(config).open_batches(1) as stream,
     ):
         list(stream)
+
+
+def test_consumer_error_is_preserved(database: Path) -> None:
+    error = ValueError("consumer failure")
+    with pytest.raises(ValueError) as caught:
+        with SQLiteConnector(source(database, "SELECT * FROM items")).open_batches(
+            2
+        ) as stream:
+            next(stream)
+            raise error
+    assert caught.value is error
+
+
+def test_inferred_schema_rejects_precision_loss(database: Path) -> None:
+    config = source(database, "SELECT 9007199254740993 AS x UNION ALL SELECT 1.5")
+    with (
+        pytest.raises(ExtractionError, match="column type"),
+        SQLiteConnector(config).open_batches(2) as stream,
+    ):
+        list(stream)

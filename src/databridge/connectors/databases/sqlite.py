@@ -2,7 +2,7 @@
 
 import sqlite3
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 
 import pyarrow as pa
@@ -20,33 +20,43 @@ class SQLiteConnector(SourceConnector):
     def open_batches(self, batch_size: int) -> Iterator[Iterator[pa.RecordBatch]]:
         if batch_size < 1:
             raise ExtractionError("Batch size must be positive.")
-        try:
-            uri = Path(self.config.path).resolve().as_uri() + "?mode=ro"
-            with closing(sqlite3.connect(uri, uri=True)) as connection:
+        with ExitStack() as stack:
+            try:
+                uri = Path(self.config.path).resolve().as_uri() + "?mode=ro"
+                connection = stack.enter_context(
+                    closing(sqlite3.connect(uri, uri=True))
+                )
                 connection.execute("PRAGMA query_only = ON")
-                with closing(connection.cursor()) as cursor:
-                    cursor.execute(self.config.query, self.config.parameters)
-                    if cursor.description is None:
-                        raise ExtractionError("Source query must return columns.")
-                    names = [column[0] for column in cursor.description]
-                    if len(names) != len(set(names)):
+                cursor = stack.enter_context(closing(connection.cursor()))
+                cursor.execute(self.config.query, self.config.parameters)
+                if cursor.description is None:
+                    raise ExtractionError("Source query must return columns.")
+                names = [column[0] for column in cursor.description]
+                if len(names) != len(set(names)):
+                    raise ExtractionError("Source query has duplicate column names.")
+                declared = self.config.column_types
+                schema = None
+                if declared is not None:
+                    if set(declared) != set(names):
                         raise ExtractionError(
-                            "Source query has duplicate column names."
+                            "Declared schema must match query columns."
                         )
-                    declared = self.config.column_types
-                    schema = None
-                    if declared is not None:
-                        if set(declared) != set(names):
-                            raise ExtractionError(
-                                "Declared schema must match query columns."
-                            )
-                        schema = pa.schema(
-                            [
-                                (name, pa.type_for_alias(declared[name]))
-                                for name in names
-                            ]
-                        )
-                    yield self._batches(cursor, names, batch_size, schema)
+                    schema = pa.schema(
+                        [(name, pa.type_for_alias(declared[name])) for name in names]
+                    )
+            except (sqlite3.Error, OSError, ValueError, pa.ArrowException):
+                raise ExtractionError("SQLite extraction failed.") from None
+            yield self._safe_batches(cursor, names, batch_size, schema)
+
+    @staticmethod
+    def _safe_batches(
+        cursor: sqlite3.Cursor,
+        names: list[str],
+        batch_size: int,
+        schema: pa.Schema | None,
+    ) -> Iterator[pa.RecordBatch]:
+        try:
+            yield from SQLiteConnector._batches(cursor, names, batch_size, schema)
         except (sqlite3.Error, OSError, ValueError, pa.ArrowException):
             raise ExtractionError("SQLite extraction failed.") from None
 
@@ -77,7 +87,7 @@ class SQLiteConnector(SourceConnector):
                 return
             if declared_schema is None:
                 arrays = [
-                    pa.array([row[index] for row in rows])
+                    _inferred_array([row[index] for row in rows])
                     for index in range(len(names))
                 ]
                 batch = pa.RecordBatch.from_arrays(arrays, names=names)
@@ -112,3 +122,21 @@ def _typed_array(values: list[object], dtype: pa.DataType) -> pa.Array:
         if not valid:
             raise ExtractionError("SQLite value violates declared column type.")
     return pa.array(values, type=dtype, safe=True)
+
+
+def _inferred_array(values: list[object]) -> pa.Array:
+    """Reject implicit conversions that could lose SQLite values."""
+    kinds = {type(value) for value in values if value is not None}
+    if not kinds:
+        return pa.nulls(len(values))
+    if kinds == {int}:
+        dtype = pa.int64()
+    elif kinds <= {int, float}:
+        dtype = pa.float64()
+    elif kinds == {str}:
+        dtype = pa.string()
+    elif kinds == {bytes}:
+        dtype = pa.binary()
+    else:
+        raise ExtractionError("SQLite column contains incompatible value types.")
+    return _typed_array(values, dtype)
