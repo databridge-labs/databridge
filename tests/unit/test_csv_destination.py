@@ -3,6 +3,7 @@
 import csv
 import errno
 import os
+import stat
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -161,3 +162,44 @@ def test_successful_overwrite(tmp_path: Path) -> None:
     assert write_csv([batch], config) == 1
     assert target.read_text().splitlines() == ['"id"', "1"]
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory synchronization")
+def test_directory_sync_after_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "output.csv"
+    original = os.fsync
+    synced = []
+
+    def track_sync(descriptor: int) -> None:
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            assert target.exists()
+            synced.append(True)
+        original(descriptor)
+
+    monkeypatch.setattr(os, "fsync", track_sync)
+    config = CsvDestination(type="csv", path=str(target))
+    batch = pa.record_batch([[1]], names=["id"])
+    assert write_csv([batch], config) == 1
+    assert synced == [True]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory synchronization")
+def test_directory_sync_failure_preserves_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    target = tmp_path / "output.csv"
+    original = os.fsync
+
+    def fail_directory_sync(descriptor: int) -> None:
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("directory sync failed")
+        original(descriptor)
+
+    monkeypatch.setattr(os, "fsync", fail_directory_sync)
+    config = CsvDestination(type="csv", path=str(target))
+    batch = pa.record_batch([[1]], names=["id"])
+    assert write_csv([batch], config) == 1
+    assert target.exists()
+    assert "CSV directory synchronization failed." in caplog.text

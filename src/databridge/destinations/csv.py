@@ -41,6 +41,7 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
     """Publish only after all batches succeed; return the number of rows."""
     target = Path(config.path)
     temporary: Path | None = None
+    published = False
     rows = 0
     schema: pa.Schema | None = None
     writer: csv.CSVWriter | None = None
@@ -92,6 +93,7 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                         code="atomic_publish_unsupported",
                     ) from None
                 raise
+        published = True
         return rows
     except _UpstreamFailure as exc:
         raise exc.error from None
@@ -119,3 +121,19 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                 temporary.unlink(missing_ok=True)
             except OSError:
                 logging.getLogger(__name__).warning("CSV staging cleanup failed.")
+        if published:
+            _sync_directory(target.parent)
+
+
+def _sync_directory(path: Path) -> None:
+    """Best-effort directory durability after successful publication."""
+    if os.name != "posix":
+        return
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        logging.getLogger(__name__).warning("CSV directory synchronization failed.")
