@@ -5,6 +5,7 @@ import logging
 import os
 import tempfile
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pyarrow as pa
@@ -37,8 +38,11 @@ def _upstream_batches(
         raise _UpstreamFailure(exc) from None
 
 
-def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
-    """Publish only after all batches succeed; return the number of rows."""
+@contextmanager
+def stage_csv(
+    batches: Iterable[pa.RecordBatch], config: CsvDestination
+) -> Iterator[int]:
+    """Stage CSV and publish only on successful context exit."""
     target = Path(config.path)
     temporary: Path | None = None
     published = False
@@ -81,6 +85,10 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                     writer.close()
             stream.flush()
             os.fsync(stream.fileno())
+        try:
+            yield rows
+        except (OSError, pa.ArrowException) as exc:
+            raise _UpstreamFailure(exc) from None
         if config.mode == "overwrite":
             os.replace(temporary, target)
         else:
@@ -94,7 +102,6 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                     ) from None
                 raise
         published = True
-        return rows
     except _UpstreamFailure as exc:
         raise exc.error from None
     except FileExistsError:
@@ -123,6 +130,12 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                 logging.getLogger(__name__).warning("CSV staging cleanup failed.")
         if published:
             _sync_directory(target.parent)
+
+
+def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
+    """Stage and publish CSV in one operation."""
+    with stage_csv(batches, config) as rows:
+        return rows
 
 
 def _sync_directory(path: Path) -> None:

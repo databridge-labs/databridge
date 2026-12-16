@@ -11,7 +11,7 @@ import pyarrow as pa
 import pytest
 
 from databridge.config import CsvDestination
-from databridge.destinations.csv import DestinationError, write_csv
+from databridge.destinations.csv import DestinationError, stage_csv, write_csv
 from databridge.quality.completeness import QualityError
 
 
@@ -203,3 +203,27 @@ def test_directory_sync_failure_preserves_publication(
     assert write_csv([batch], config) == 1
     assert target.exists()
     assert "CSV directory synchronization failed." in caplog.text
+
+
+def test_staged_csv_publishes_on_exit(tmp_path: Path) -> None:
+    target = tmp_path / "output.csv"
+    config = CsvDestination(type="csv", path=str(target))
+    batch = pa.record_batch([[1]], names=["id"])
+    with stage_csv([batch], config) as rows:
+        assert rows == 1
+        assert not target.exists()
+    assert target.exists()
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_staged_csv_rolls_back_on_source_close_failure(tmp_path: Path) -> None:
+    target = tmp_path / "output.csv"
+    target.write_text("original")
+    config = CsvDestination(type="csv", path=str(target), mode="overwrite")
+    batch = pa.record_batch([[1]], names=["id"])
+    failure = OSError("source close failed")
+    with pytest.raises(OSError) as caught, stage_csv([batch], config):
+        raise failure
+    assert caught.value is failure
+    assert target.read_text() == "original"
+    assert list(tmp_path.iterdir()) == [target]
