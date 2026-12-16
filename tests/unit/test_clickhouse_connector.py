@@ -30,8 +30,9 @@ def test_missing_driver(monkeypatch: pytest.MonkeyPatch) -> None:
         raise ImportError(name)
 
     monkeypatch.setattr(clickhouse, "import_module", missing)
-    with pytest.raises(ConfigurationError, match="optional"), _connector().open_batches(
-        2
+    with (
+        pytest.raises(ConfigurationError, match="optional"),
+        _connector().open_batches(2),
     ):
         pytest.fail("Driver should be required.")
 
