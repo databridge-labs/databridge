@@ -19,9 +19,9 @@ uv build
 
 Add regression tests, update documentation and explain limitations in your pull request. Commit dependency changes with the updated lockfile. Never include secrets, private datasets or employer-owned code without authorization.
 
-## Native contributions
+## Execution contributions
 
-Follow [ADR-011](https://github.com/databridge-labs/docs/blob/main/architecture/hybrid-execution.md). Reuse existing Arrow kernels and execution facilities; justify new dependencies and custom algorithms with concrete requirements and benchmarks. Keep UI and orchestration in Python and native execution adapters in C++. Test ownership, sliced and empty batches, nulls, error propagation and backend parity. Run the [native CMake and CTest checks](native/README.md) in addition to Python checks. Do not claim zero-copy or bounded memory without evidence.
+Use Python and existing optimized library APIs. Justify new dependencies with concrete requirements and benchmarks. Test sliced and empty batches, nulls, schema consistency and error propagation. Custom native extensions are deferred. Do not claim zero-copy or bounded memory without evidence.
 
 ## Licensing
 

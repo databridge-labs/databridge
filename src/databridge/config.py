@@ -47,7 +47,7 @@ class TransformationConfig(StrictModel):
 
 class QualityConfig(StrictModel):
     required_columns: list[str] = Field(default_factory=list)
-    backend: Literal["pyarrow", "native"] = "pyarrow"
+    backend: Literal["pyarrow"] = "pyarrow"
 
 
 class PipelineConfig(StrictModel):

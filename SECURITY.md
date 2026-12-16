@@ -14,4 +14,4 @@ Include affected versions, reproduction steps using synthetic data, impact and s
 
 Use least-privilege database credentials, verified TLS where supported, trusted configurations and plugins, and keep secrets and input data outside version control. Do not assume early development builds are production-ready.
 
-Native Arrow capsule interfaces accept trusted exporters only; they are not a sandbox for arbitrary pointers or plugins. Treat configuration and plugins as trusted code inputs, validate schemas and ownership boundaries, and do not assume memory budgets are process-wide limits. Native sanitizer and packaging hardening remain planned.
+Treat configuration and plugins as trusted code inputs. Validate schemas and ownership boundaries, and do not assume memory budgets are process-wide limits.

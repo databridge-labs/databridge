@@ -7,7 +7,6 @@
     <a href="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml"><img src="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache 2.0" /></a>
     <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
-    <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white" alt="C++20" />
     <img src="https://img.shields.io/badge/status-early%20development-lightgrey" alt="Early development" />
   </p>
   <p>
@@ -23,10 +22,10 @@
 
 DataBridge is a data integration engine designed to connect heterogeneous sources, transform columnar data, enforce quality rules and deliver reliable datasets through declarative pipelines.
 
-It combines a Python control plane with a developing C++ execution layer built around the Apache Arrow ecosystem. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
+DataBridge is implemented in Python and uses PyArrow for columnar processing. Existing optimized libraries provide computation without custom native extensions. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
 > [!IMPORTANT]
-> DataBridge is in early development. Configuration, SQLite extraction, Arrow batch interoperability, completeness checks, streaming validation, projection and renaming have passed CI. The complete pipeline runner, atomic CSV destination and Arrow C++/Acero integration are not yet available. APIs and configuration contracts may change.
+> DataBridge is in early development. Configuration, SQLite extraction, transformations, quality checks and staged CSV publication are implemented independently. The complete pipeline runner and public SDK are planned. APIs may change.
 
 ## Why DataBridge?
 
@@ -36,7 +35,7 @@ Data integration should not require a new collection of one-off scripts for ever
 | --- | --- |
 | Declarative pipelines | Validated YAML configuration rather than bespoke orchestration scripts |
 | Columnar processing | Apache Arrow record batches as the common interchange format |
-| Hybrid execution | Python orchestration with native execution adapters |
+| Python-first execution | Python orchestration and optimized library APIs |
 | Explicit quality | Schema consistency and completeness checks, with broader rules planned |
 | Reliable delivery | Staged publication and explicit failure semantics, under development |
 | Extensibility | Connector contracts and a planned plugin ecosystem |
@@ -51,9 +50,8 @@ Data integration should not require a new collection of one-off scripts for ever
 | Streaming Arrow record batches | Implemented |
 | Column projection and renaming | Implemented |
 | Schema consistency and required-column validation | Implemented |
-| Native Arrow batch interoperability and completeness | Experimental |
-| Atomic CSV destination and pipeline run command | Planned |
-| Arrow C++ Compute, Acero and pybind11 | Planned |
+| Atomic CSV destination | Implemented |
+| Pipeline run command | Planned |
 | Additional connectors, scheduling, SDK and console | Planned |
 
 ## Pipeline configuration
@@ -85,7 +83,7 @@ quality:
   backend: pyarrow
 ```
 
-The configuration can be validated today. Running the complete pipeline and publishing the CSV are future capabilities; the example does not imply that a run command exists.
+The configuration can be validated today. Running the complete pipeline through the CLI is a future capability; the example does not imply that a run command exists.
 
 ## Architecture
 
@@ -96,9 +94,8 @@ flowchart TD
     UI[CLI / SDK / Streamlit] --> P[Python control plane]
     P --> S[Source connectors / pushdown]
     S --> B[Arrow batches]
-    B --> N[Native execution adapter]
-    P --> N
-    N --> A[Arrow Compute / Acero]
+    B --> A[PyArrow transformations]
+    P --> A
     A --> Q[Quality gates]
     Q --> D[Staged destination]
     D --> C[Commit or rollback]
@@ -108,19 +105,16 @@ flowchart TD
 | Layer | Responsibility and reused technology | Status |
 | --- | --- | --- |
 | Python 3.12 | Configuration, connectors, orchestration, metadata, CLI and dashboard | Partial |
-| C++20 | Native execution adapters, quality compute, resource policies | Scaffold and experimental completeness |
-| Arrow interchange | PyArrow, Arrow C Data / Stream interfaces | Batch capsule bridge verified; stream planned |
-| Native compute | Arrow C++ Compute and Acero | Planned |
-| Bindings | pybind11 | Planned; current CPython extension |
+| Arrow interchange and compute | PyArrow record batches and compute APIs | Partial |
 | Additional processing | Selective Polars, optional DuckDB | Planned backend integration |
 | Connectivity | sqlite3, SQLAlchemy, vendor drivers / ADBC | SQLite extraction verified |
-| Destinations | Arrow CSV / IPC / Parquet, database drivers | Planned |
+| Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV implemented; others planned |
 | Interfaces | Typer, Python SDK, native Streamlit | Initial CLI; SDK and dashboard planned |
-| Build and tests | Ubuntu, Docker, uv, Hatchling, CMake, Ninja, pytest, CTest | Available |
+| Build and tests | Ubuntu, Docker, uv, Hatchling, pytest | Available |
 
 DataBridge owns pipeline contracts, integration, validation policies, reliability and observability. Existing libraries own compute algorithms, memory allocation, file formats and wire protocols. Do not introduce redundant kernels or mandatory additional backends without evidence.
 
-See [ADR-011 and the complete hybrid architecture](https://github.com/databridge-labs/docs/blob/main/architecture/hybrid-execution.md) and [native development](native/README.md).
+Custom native extensions are deferred until profiling demonstrates a concrete need.
 
 ## Getting started
 
@@ -170,7 +164,7 @@ The repository is mounted at `/workspace`. The Python environment is retained in
 
 Open the cloned folder in VS Code, install the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers), and select **Dev Containers: Reopen in Container** from the command palette. The workspace configuration provisions the development environment and runs dependency synchronization.
 
-### Native development
+### Local Python development
 
 For contributors with Python 3.12 and [uv](https://docs.astral.sh/uv/) installed:
 
@@ -179,7 +173,7 @@ uv sync --locked
 uv run databridge --help
 ```
 
-Native development is optional. Full cross-platform compatibility has not yet been verified.
+Docker is optional for local Python development. Full cross-platform compatibility has not yet been verified.
 
 ## Development workflow
 
@@ -193,7 +187,7 @@ uv run pytest
 uv build
 ```
 
-Python and native checks passed in [CI for the transformation commit](https://github.com/databridge-labs/databridge/actions/runs/49575067745). Package artifacts are generated in `dist/`; these do not yet include the experimental native extension. Run the native build and CTest commands in [native/README.md](native/README.md) as well.
+Package artifacts are generated in `dist/`. Run all Python checks before submitting changes.
 
 To run a single command directly from the host:
 
@@ -226,12 +220,6 @@ databridge/
 │   ├── quality/
 │   ├── monitoring/
 │   └── security/
-├── native/
-│   ├── include/databridge/
-│   ├── src/
-│   ├── tests/
-│   ├── CMakeLists.txt
-│   └── README.md
 ├── tests/
 ├── examples/pipelines/
 ├── compose.yaml
@@ -245,13 +233,12 @@ databridge/
 
 | Milestone | Scope |
 | --- | --- |
-| Native foundation | Compatible Arrow C++ linking, pybind11, ownership and packaging strategy |
 | First pipeline | SQLite, transformations, validation, atomic CSV, run command |
-| Initial console | Streamlit configuration, execution and results |
-| Advanced processing | Acero, filtering, safe casts, aggregation, joins and quality |
+| Advanced processing | PyArrow and selective Polars, filtering, safe casts, aggregation, joins and quality |
 | Connectivity | PostgreSQL, MySQL, ClickHouse, file and cloud adapters |
 | Reliability | Metadata, incremental extraction, checkpoints, scheduling and recovery |
-| Production readiness | Plugins, benchmarks, sanitizers, cross-platform wheels and security |
+| Console | Streamlit configuration, execution and results after engine stabilization |
+| Production readiness | Plugins, benchmarks, cross-platform testing and security |
 
 See the [project roadmap](https://github.com/databridge-labs/docs/blob/main/project/roadmap.md). Milestones are targets, not release commitments.
 

@@ -1,6 +1,3 @@
-import sys
-from types import SimpleNamespace
-
 import pyarrow as pa
 import pytest
 
@@ -28,17 +25,8 @@ def test_duplicate_names():
         check_completeness(batch, ["id"])
 
 
-def test_native_unavailable(monkeypatch):
-    monkeypatch.setitem(sys.modules, "_databridge_arrow", None)
-    with pytest.raises(QualityError, match="Native"):
-        check_completeness(pa.record_batch({"id": [1]}), ["id"], native=True)
 
-
-def test_invalid_native_result(monkeypatch):
-    monkeypatch.setitem(
-        sys.modules,
-        "_databridge_arrow",
-        SimpleNamespace(column_null_counts=lambda batch: [2]),
-    )
-    with pytest.raises(QualityError, match="Invalid"):
-        check_completeness(pa.record_batch({"id": [1]}), ["id"], native=True)
+def test_sliced_and_empty_batches():
+    batch = pa.record_batch({"id": [None, 1, None]})
+    assert check_completeness(batch.slice(1, 2), ["id"]).null_counts == {"id": 1}
+    assert check_completeness(batch.slice(0, 0), ["id"]).passed

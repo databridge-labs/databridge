@@ -24,11 +24,7 @@ def validate_batches(
         if len(set(batch.schema.names)) != len(batch.schema.names):
             raise QualityError("Duplicate batch column names.")
         if config.required_columns:
-            result = check_completeness(
-                batch,
-                config.required_columns,
-                native=config.backend == "native",
-            )
+            result = check_completeness(batch, config.required_columns)
             if not result.passed:
                 raise QualityError("Required columns contain null values.")
         yield batch
