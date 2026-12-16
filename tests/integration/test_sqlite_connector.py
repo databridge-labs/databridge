@@ -139,12 +139,13 @@ def test_declared_schema_rejects_loss(database: Path, query: str, dtype: str) ->
 
 def test_consumer_error_is_preserved(database: Path) -> None:
     error = ValueError("consumer failure")
-    with pytest.raises(ValueError) as caught:
-        with SQLiteConnector(source(database, "SELECT * FROM items")).open_batches(
-            2
-        ) as stream:
-            next(stream)
-            raise error
+    config = source(database, "SELECT * FROM items")
+    with (
+        pytest.raises(ValueError) as caught,
+        SQLiteConnector(config).open_batches(2) as stream,
+    ):
+        next(stream)
+        raise error
     assert caught.value is error
 
 
