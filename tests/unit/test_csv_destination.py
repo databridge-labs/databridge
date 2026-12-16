@@ -78,3 +78,20 @@ def test_missing_parent(tmp_path: Path) -> None:
     assert error.value.code == "path_missing"
     assert str(target) not in str(error.value)
     assert not list(tmp_path.iterdir())
+
+
+def test_upstream_oserror_is_preserved(tmp_path: Path) -> None:
+    target = tmp_path / "output.csv"
+    target.write_text("original")
+    failure = FileNotFoundError("upstream failure")
+
+    def batches() -> Iterator[pa.RecordBatch]:
+        yield pa.record_batch([[1]], names=["id"])
+        raise failure
+
+    config = CsvDestination(type="csv", path=str(target), mode="overwrite")
+    with pytest.raises(FileNotFoundError) as caught:
+        write_csv(batches(), config)
+    assert caught.value is failure
+    assert target.read_text() == "original"
+    assert list(tmp_path.iterdir()) == [target]

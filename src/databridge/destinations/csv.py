@@ -2,7 +2,7 @@
 
 import os
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import pyarrow as pa
@@ -20,6 +20,21 @@ class DestinationError(DataBridgeError):
         self.code = code
 
 
+class _UpstreamFailure(Exception):
+    def __init__(self, error: Exception) -> None:
+        super().__init__("Upstream batch iteration failed.")
+        self.error = error
+
+
+def _upstream_batches(
+    batches: Iterable[pa.RecordBatch],
+) -> Iterator[pa.RecordBatch]:
+    try:
+        yield from batches
+    except Exception as exc:
+        raise _UpstreamFailure(exc) from None
+
+
 def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
     """Publish only after all batches succeed; return the number of rows."""
     target = Path(config.path)
@@ -33,7 +48,7 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
         ) as stream:
             temporary = Path(stream.name)
             try:
-                for batch in batches:
+                for batch in _upstream_batches(batches):
                     if schema is None:
                         schema = batch.schema
                         writer = csv.CSVWriter(stream, schema)
@@ -49,7 +64,14 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                     raise DestinationError(
                         "No destination schema was provided.", code="missing_schema"
                     )
-            finally:
+            except BaseException:
+                if writer is not None:
+                    try:
+                        writer.close()
+                    except Exception:
+                        pass
+                raise
+            else:
                 if writer is not None:
                     writer.close()
             stream.flush()
@@ -59,6 +81,8 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
         else:
             os.link(temporary, target)
         return rows
+    except _UpstreamFailure as exc:
+        raise exc.error from None
     except FileExistsError:
         raise DestinationError(
             "Destination already exists.", code="destination_exists"
