@@ -1,10 +1,10 @@
-"""Validated configuration for the initial SQLite-to-CSV pipeline."""
+"""Validated pipeline configuration."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from databridge.exceptions import ConfigurationError
 from databridge.security.secrets import resolve_environment
@@ -34,6 +34,22 @@ class SQLiteSource(SourceConfig):
     column_types: dict[str, SQLiteType] | None = Field(default=None, alias="schema")
 
 
+class ClickHouseSource(SourceConfig):
+    type: Literal["clickhouse"]
+    host: str = Field(min_length=1)
+    port: int = Field(default=8443, ge=1, le=65535)
+    secure: bool = True
+    username: str = Field(min_length=1)
+    password: SecretStr
+    database: str = Field(default="default", min_length=1)
+    query: str = Field(min_length=1)
+
+
+type PipelineSource = Annotated[
+    SQLiteSource | ClickHouseSource, Field(discriminator="type")
+]
+
+
 class CsvDestination(StrictModel):
     type: Literal["csv"]
     path: str = Field(min_length=1)
@@ -57,7 +73,7 @@ class QualityConfig(StrictModel):
 class PipelineConfig(StrictModel):
     version: Literal[1]
     pipeline: PipelineInfo
-    source: SQLiteSource
+    source: PipelineSource
     destination: CsvDestination
     execution: Execution = Field(default_factory=Execution)
     transformations: TransformationConfig = Field(default_factory=TransformationConfig)

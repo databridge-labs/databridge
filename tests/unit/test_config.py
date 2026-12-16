@@ -4,7 +4,7 @@ import pytest
 from typer.testing import CliRunner
 
 from databridge.cli import app
-from databridge.config import load_config
+from databridge.config import ClickHouseSource, SQLiteSource, load_config
 from databridge.exceptions import ConfigurationError
 
 VALID = """version: 1
@@ -58,9 +58,36 @@ def test_environment_resolution(
     monkeypatch.setenv("DB_PATH", "private.db")
     path = tmp_path / "pipeline.yaml"
     path.write_text(VALID.replace("input.db", "${DB_PATH}"))
-    assert load_config(path).source.path == "private.db"
+    source = load_config(path).source
+    assert isinstance(source, SQLiteSource)
+    assert source.path == "private.db"
 
 
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError):
         load_config(tmp_path / "missing.yaml")
+
+
+def test_clickhouse_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DB_PASSWORD", "test-secret")
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(
+        VALID.replace(
+            "type: sqlite\n  path: input.db",
+            "type: clickhouse\n  host: localhost\n  username: reader\n"
+            "  password: ${DB_PASSWORD}",
+        )
+    )
+    source = load_config(path).source
+    assert isinstance(source, ClickHouseSource)
+    assert source.secure
+    assert source.port == 8443
+    assert source.password.get_secret_value() == "test-secret"
+    assert "test-secret" not in repr(source)
+
+
+def test_unknown_source(tmp_path: Path) -> None:
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(VALID.replace("type: sqlite", "type: unknown"))
+    with pytest.raises(ConfigurationError):
+        load_config(path)
