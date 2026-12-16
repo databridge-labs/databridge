@@ -22,7 +22,11 @@ class PipelineInfo(StrictModel):
 SQLiteType = Literal["int64", "float64", "string", "binary"]
 
 
-class SQLiteSource(StrictModel):
+class SourceConfig(StrictModel):
+    type: str
+
+
+class SQLiteSource(SourceConfig):
     type: Literal["sqlite"]
     path: str = Field(min_length=1)
     query: str = Field(min_length=1)
