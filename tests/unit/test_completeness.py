@@ -25,7 +25,6 @@ def test_duplicate_names():
         check_completeness(batch, ["id"])
 
 
-
 def test_sliced_and_empty_batches():
     batch = pa.record_batch({"id": [None, 1, None]})
     assert check_completeness(batch.slice(1, 2), ["id"]).null_counts == {"id": 1}
