@@ -2,8 +2,9 @@
 
 from collections.abc import Callable
 
-from databridge.config import SourceConfig, SQLiteSource
+from databridge.config import ClickHouseSource, SourceConfig, SQLiteSource
 from databridge.connectors.base import SourceConnector
+from databridge.connectors.databases.clickhouse import ClickHouseConnector
 from databridge.connectors.databases.sqlite import SQLiteConnector
 from databridge.exceptions import ConfigurationError
 
@@ -37,4 +38,5 @@ class ConnectorRegistry:
 def default_registry() -> ConnectorRegistry:
     registry = ConnectorRegistry()
     registry.register("sqlite", SQLiteSource, SQLiteConnector)
+    registry.register("clickhouse", ClickHouseSource, ClickHouseConnector)
     return registry
