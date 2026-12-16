@@ -1,5 +1,6 @@
 """Streaming CSV output with atomic publication."""
 
+import logging
 import os
 import tempfile
 from collections.abc import Iterable, Iterator
@@ -31,7 +32,7 @@ def _upstream_batches(
 ) -> Iterator[pa.RecordBatch]:
     try:
         yield from batches
-    except Exception as exc:
+    except (OSError, pa.ArrowException) as exc:
         raise _UpstreamFailure(exc) from None
 
 
@@ -68,8 +69,10 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
                 if writer is not None:
                     try:
                         writer.close()
-                    except Exception:
-                        pass
+                    except (OSError, pa.ArrowException):
+                        logging.getLogger(__name__).warning(
+                            "CSV writer cleanup failed."
+                        )
                 raise
             else:
                 if writer is not None:
