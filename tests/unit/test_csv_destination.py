@@ -95,3 +95,40 @@ def test_upstream_oserror_is_preserved(tmp_path: Path) -> None:
     assert caught.value is failure
     assert target.read_text() == "original"
     assert list(tmp_path.iterdir()) == [target]
+
+
+def test_cleanup_failure_preserves_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "output.csv"
+    failure = QualityError("upstream failure")
+
+    def batches() -> Iterator[pa.RecordBatch]:
+        yield pa.record_batch([[1]], names=["id"])
+        raise failure
+
+    def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
+        raise PermissionError("cleanup failure")
+
+    config = CsvDestination(type="csv", path=str(target))
+    with monkeypatch.context() as patch, pytest.raises(QualityError) as caught:
+        patch.setattr(Path, "unlink", fail_unlink)
+        write_csv(batches(), config)
+    assert caught.value is failure
+    assert not target.exists()
+
+
+def test_cleanup_failure_after_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "output.csv"
+
+    def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
+        raise PermissionError("cleanup failure")
+
+    config = CsvDestination(type="csv", path=str(target))
+    batch = pa.record_batch([[1]], names=["id"])
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", fail_unlink)
+        assert write_csv([batch], config) == 1
+    assert target.read_text().splitlines() == ['"id"', "1"]

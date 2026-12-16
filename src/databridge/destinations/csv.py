@@ -106,4 +106,7 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
         raise DestinationError("Destination filesystem operation failed.") from None
     finally:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("CSV staging cleanup failed.")
