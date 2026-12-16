@@ -1,6 +1,8 @@
 """CSV publication and rollback tests."""
 
 import csv
+import errno
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -132,3 +134,30 @@ def test_cleanup_failure_after_publication(
         patch.setattr(Path, "unlink", fail_unlink)
         assert write_csv([batch], config) == 1
     assert target.read_text().splitlines() == ['"id"', "1"]
+
+
+def test_unsupported_atomic_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "output.csv"
+
+    def fail_link(source: Path, destination: Path) -> None:
+        raise OSError(errno.ENOTSUP, "unsupported")
+
+    monkeypatch.setattr(os, "link", fail_link)
+    config = CsvDestination(type="csv", path=str(target))
+    batch = pa.record_batch([[1]], names=["id"])
+    with pytest.raises(DestinationError) as caught:
+        write_csv([batch], config)
+    assert caught.value.code == "atomic_publish_unsupported"
+    assert not list(tmp_path.iterdir())
+
+
+def test_successful_overwrite(tmp_path: Path) -> None:
+    target = tmp_path / "output.csv"
+    target.write_text("original")
+    config = CsvDestination(type="csv", path=str(target), mode="overwrite")
+    batch = pa.record_batch([[1]], names=["id"])
+    assert write_csv([batch], config) == 1
+    assert target.read_text().splitlines() == ['"id"', "1"]
+    assert list(tmp_path.iterdir()) == [target]

@@ -1,5 +1,6 @@
 """Streaming CSV output with atomic publication."""
 
+import errno
 import logging
 import os
 import tempfile
@@ -82,7 +83,15 @@ def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
         if config.mode == "overwrite":
             os.replace(temporary, target)
         else:
-            os.link(temporary, target)
+            try:
+                os.link(temporary, target)
+            except OSError as exc:
+                if exc.errno in {errno.ENOTSUP, errno.ENOSYS, errno.EXDEV}:
+                    raise DestinationError(
+                        "Filesystem does not support atomic no-clobber publication.",
+                        code="atomic_publish_unsupported",
+                    ) from None
+                raise
         return rows
     except _UpstreamFailure as exc:
         raise exc.error from None
