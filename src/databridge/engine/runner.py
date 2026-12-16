@@ -27,9 +27,8 @@ def run_pipeline(
     """Stream batches and publish only after successful source closure."""
     started = perf_counter()
     validate_paths(config)
-    with ExitStack() as destination:
-        with extract(config, registry) as batches:
-            transformed = transform_batches(batches, config.transformations)
-            validated = validate_batches(transformed, config.quality)
-            rows = destination.enter_context(stage_csv(validated, config.destination))
+    with ExitStack() as destination, extract(config, registry) as batches:
+        transformed = transform_batches(batches, config.transformations)
+        validated = validate_batches(transformed, config.quality)
+        rows = destination.enter_context(stage_csv(validated, config.destination))
     return PipelineResult(rows_loaded=rows, duration_seconds=perf_counter() - started)
