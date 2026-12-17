@@ -2,7 +2,7 @@
   <img src="https://avatars.githubusercontent.com/u/361218886?v=4" alt="DataBridge logo" width="144" />
   <h1>DataBridge</h1>
   <p><strong>Open-source data integration engine</strong></p>
-  <p>Declarative pipelines. Columnar execution. Explicit data quality.</p>
+  <p>Data pipelines. Built as code.</p>
   <p>
     <a href="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml"><img src="https://github.com/databridge-labs/databridge/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache 2.0" /></a>
@@ -25,7 +25,7 @@ DataBridge is a data integration engine designed to connect heterogeneous source
 DataBridge is implemented in Python and uses PyArrow for columnar processing. Existing optimized libraries provide computation without custom native extensions. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
 > [!IMPORTANT]
-> DataBridge is in early development. Configuration, SQLite extraction, transformations, quality checks and staged CSV publication are implemented independently. The complete pipeline runner and public SDK are planned. APIs may change.
+> DataBridge is in early development. SQLite-to-CSV execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; live-server verification is not established. Other connectors and managed execution are planned. APIs may change.
 
 ## Why DataBridge?
 
@@ -37,7 +37,7 @@ Data integration should not require a new collection of one-off scripts for ever
 | Columnar processing | Apache Arrow record batches as the common interchange format |
 | Python-first execution | Python orchestration and optimized library APIs |
 | Explicit quality | Schema consistency and completeness checks, with broader rules planned |
-| Reliable delivery | Staged publication and explicit failure semantics, under development |
+| Reliable delivery | Staged CSV publication; other destinations are planned |
 | Extensibility | Connector contracts and a planned plugin ecosystem |
 | Local-first | No mandatory external control plane or cloud service |
 
@@ -45,14 +45,15 @@ Data integration should not require a new collection of one-off scripts for ever
 
 | Capability | Availability |
 | --- | --- |
-| YAML configuration and environment references | Implemented |
-| SQLite extraction with parameterized queries | Implemented |
-| Streaming Arrow record batches | Implemented |
-| Column projection and renaming | Implemented |
-| Schema consistency and required-column validation | Implemented |
-| Atomic CSV destination | Implemented |
-| Pipeline run command | Planned |
-| Additional connectors, scheduling, SDK and console | Planned |
+| YAML configuration and environment references | Available |
+| SQLite extraction with parameterized queries | Available |
+| Streaming Arrow record batches | Available |
+| Column projection and renaming | Available |
+| Schema consistency and required-column validation | Available |
+| Atomic CSV destination | Available |
+| Pipeline run command and Python SDK | Available |
+| ClickHouse source (optional driver) | Experimental |
+| Additional connectors, scheduling and console | Planned |
 
 ## Pipeline configuration
 
@@ -83,7 +84,7 @@ quality:
   backend: pyarrow
 ```
 
-The configuration can be validated today. Running the complete pipeline through the CLI is a future capability; the example does not imply that a run command exists.
+This configuration can be validated and executed once the referenced SQLite database exists. For a self-contained example, follow the quickstart below.
 
 ## Architecture
 
@@ -109,7 +110,7 @@ flowchart TD
 | Additional processing | Selective Polars, optional DuckDB | Planned backend integration |
 | Connectivity | sqlite3, SQLAlchemy, vendor drivers / ADBC | SQLite extraction verified |
 | Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV implemented; others planned |
-| Interfaces | Typer, Python SDK, native Streamlit | Initial CLI; SDK and dashboard planned |
+| Interfaces | Typer, Python SDK, native Streamlit | CLI and SDK available; dashboard planned |
 | Build and tests | Ubuntu, Docker, uv, Hatchling, pytest | Available |
 
 DataBridge owns pipeline contracts, integration, validation policies, reliability and observability. Existing libraries own compute algorithms, memory allocation, file formats and wire protocols. Do not introduce redundant kernels or mandatory additional backends without evidence.
@@ -117,6 +118,33 @@ DataBridge owns pipeline contracts, integration, validation policies, reliabilit
 Custom native extensions are deferred until profiling demonstrates a concrete need.
 
 ## Getting started
+
+### Quickstart (Python 3.12, Git and uv)
+
+From a fresh checkout, run the following commands on a machine with [uv](https://docs.astral.sh/uv/) and Python 3.12 installed. The example creates synthetic data; no credentials or live database are needed.
+
+```sh
+git clone https://github.com/databridge-labs/databridge.git
+cd databridge
+uv sync --locked --no-dev
+uv run --locked --no-dev python examples/quickstart.py
+uv run --locked --no-dev databridge validate quickstart-demo/pipeline.yaml
+uv run --locked --no-dev databridge run quickstart-demo/pipeline.yaml
+cat quickstart-demo/customers.csv
+```
+
+Example output verified on a fresh Python 3.12 environment (duration varies):
+
+```text
+Configuration valid.
+Rows loaded: 2
+Duration: 0.010 seconds
+"customer_id","name"
+1,"Alice"
+2,"Bob"
+```
+
+The demo creates a new `quickstart-demo/` directory and refuses to overwrite an existing one. Use a fresh checkout or rename your previous demo directory before repeating. For Windows PowerShell, use `Get-Content quickstart-demo/customers.csv` instead of `cat` if preferred. See the [website](https://databridge.xanmoy.com/) for the product overview and [documentation](https://databridge.xanmoy.com/docs/) for configuration details.
 
 ### Prerequisites
 
@@ -154,7 +182,7 @@ Validate the example pipeline without connecting to a database:
 uv run databridge validate examples/pipelines/sqlite-to-csv.yaml
 ```
 
-The configuration supports a single SQLite source, CSV destination, optional projection/renaming and required-column quality checks. The stages are implemented independently; end-to-end execution is not yet available. Environment references use `${VARIABLE}` in string values.
+The configuration supports a single SQLite source, CSV destination, optional projection/renaming and required-column quality checks. End-to-end SQLite-to-CSV execution is available. Environment references use `${VARIABLE}` in string values.
 
 The version command currently reports `0.1.0`. Exit with `exit` when finished.
 
@@ -233,7 +261,7 @@ databridge/
 
 | Milestone | Scope |
 | --- | --- |
-| First pipeline | SQLite, transformations, validation, atomic CSV, run command |
+| First pipeline (available) | SQLite, transformations, validation, staged CSV and run command |
 | Advanced processing | PyArrow and selective Polars, filtering, safe casts, aggregation, joins and quality |
 | Connectivity | PostgreSQL, MySQL, ClickHouse, file and cloud adapters |
 | Reliability | Metadata, incremental extraction, checkpoints, scheduling and recovery |
