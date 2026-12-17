@@ -47,8 +47,8 @@ class ClickHouseConnector(SourceConnector):
                 stream = client.query_arrow_stream(config.query)
             except (driver_error, OSError):
                 raise ExtractionError("ClickHouse query failed.") from None
-            with stream:
-                yield _batches(iter(stream), batch_size, driver_error)
+            with stream as tables:
+                yield _batches(iter(tables), batch_size, driver_error)
         finally:
             client.close()
 
