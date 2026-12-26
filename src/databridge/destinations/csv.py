@@ -3,10 +3,12 @@
 import errno
 import logging
 import os
-import tempfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from secrets import token_hex
+from stat import S_IMODE
+from typing import BinaryIO
 
 import pyarrow as pa
 from pyarrow import csv
@@ -50,10 +52,11 @@ def stage_csv(
     schema: pa.Schema | None = None
     writer: csv.CSVWriter | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            dir=target.parent, prefix=".databridge-", delete=False
-        ) as stream:
-            temporary = Path(stream.name)
+        staging = target.with_name(f".databridge-{token_hex(8)}")
+        with _open_staging(staging, target) as stream:
+            temporary = staging
+            if config.mode == "overwrite":
+                _copy_permissions(target, staging)
             try:
                 for batch in _upstream_batches(batches):
                     if schema is None:
@@ -130,6 +133,23 @@ def stage_csv(
                 logging.getLogger(__name__).warning("CSV staging cleanup failed.")
         if published:
             _sync_directory(target.parent)
+
+
+def _open_staging(staging: Path, target: Path) -> BinaryIO:
+    """Create a staging file with the permissions a new file would have.
+
+    When a target exists, stay private until its own permissions are copied.
+    """
+    mode = 0o600 if target.exists() else 0o666  # The umask still applies.
+    return open(staging, "xb", opener=lambda path, flags: os.open(path, flags, mode))
+
+
+def _copy_permissions(target: Path, staging: Path) -> None:
+    try:
+        mode = S_IMODE(target.stat().st_mode)
+    except FileNotFoundError:
+        return
+    staging.chmod(mode)
 
 
 def write_csv(batches: Iterable[pa.RecordBatch], config: CsvDestination) -> int:
