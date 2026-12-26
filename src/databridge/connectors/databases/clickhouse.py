@@ -9,6 +9,7 @@ from typing import Any, cast
 import pyarrow as pa
 
 from databridge.config import ClickHouseSource
+from databridge.connectors.arrow import split_batches
 from databridge.connectors.base import SourceConnector
 from databridge.exceptions import ConfigurationError, ExtractionError
 
@@ -102,16 +103,9 @@ def _batches(
     timezones: dict[str, str],
     failures: tuple[type[Exception], ...],
 ) -> Iterator[pa.RecordBatch]:
-    empty = True
     try:
-        for batch in reader:
-            for offset in range(0, batch.num_rows, batch_size):
-                empty = False
-                yield _restore_datetimes(batch.slice(offset, batch_size), timezones)
-        if empty:
-            yield _restore_datetimes(
-                pa.RecordBatch.from_pylist([], schema=reader.schema), timezones
-            )
+        for batch in split_batches(reader, batch_size):
+            yield _restore_datetimes(batch, timezones)
     except failures:
         raise ExtractionError("ClickHouse streaming failed.") from None
 

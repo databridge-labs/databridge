@@ -10,6 +10,7 @@ dependencies = ["typer>=0.15,<1", "pydantic>=2,<3", "pyyaml>=6,<7", "pyarrow>=19
 
 [project.optional-dependencies]
 clickhouse = ["clickhouse-connect>=0.8.18,<2"]
+postgresql = ["adbc-driver-postgresql>=1.13,<2"]
 
 [project.scripts]
 databridge = "databridge.cli:main"

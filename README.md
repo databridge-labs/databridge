@@ -25,7 +25,7 @@ DataBridge is a data integration engine designed to connect heterogeneous source
 DataBridge is implemented in Python and uses PyArrow for columnar processing. Existing optimized libraries provide computation without custom native extensions. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
 > [!IMPORTANT]
-> DataBridge is in early development. SQLite to CSV or Parquet execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; it is tested against a ClickHouse 26.12 server with synthetic data. Other connectors and managed execution are planned. APIs may change.
+> DataBridge is in early development. SQLite to CSV or Parquet execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; it is tested against a ClickHouse 26.12 server with synthetic data. PostgreSQL is experimental too, with live tests against a PostgreSQL server. Other connectors and managed execution are planned. APIs may change.
 
 ## Why DataBridge?
 
@@ -54,6 +54,7 @@ Data integration should not require a new collection of one-off scripts for ever
 | Atomic Parquet destination | Available |
 | Pipeline run command and Python SDK | Available |
 | ClickHouse source (optional driver) | Experimental |
+| PostgreSQL source (optional driver) | Experimental |
 | Additional connectors, scheduling and console | Planned |
 
 ## Pipeline configuration
@@ -109,7 +110,7 @@ flowchart TD
 | Python 3.12 | Configuration, connectors, orchestration, metadata, CLI and dashboard | Partial |
 | Arrow interchange and compute | PyArrow record batches and compute APIs | Partial |
 | Additional processing | Optional Polars or DuckDB, added when a feature needs them | Planned |
-| Connectivity | sqlite3, vendor drivers / ADBC | SQLite and ClickHouse extraction tested |
+| Connectivity | sqlite3, vendor drivers / ADBC | SQLite, ClickHouse and PostgreSQL extraction tested |
 | Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV and Parquet implemented; others planned |
 | Interfaces | Typer, Python SDK, native Streamlit | CLI and SDK available; dashboard planned |
 | Build and tests | Ubuntu, Docker, uv, Hatchling, pytest | Available |
@@ -176,6 +177,25 @@ source:
 ```
 
 TLS on port 8443 is the default. `DateTime` columns are extracted as timestamps. Enum, IP address and 128/256-bit integer columns, and `DateTime` nested inside another type, are rejected because their Arrow form loses meaning; convert them in the query, for example with `toString(status)`.
+
+### PostgreSQL source (experimental)
+
+Install the optional driver with `uv sync --locked --extra postgresql`, then configure the source:
+
+```yaml
+source:
+  type: postgresql
+  host: ${POSTGRES_HOST}
+  port: 5432
+  username: ${POSTGRES_USER}
+  password: ${POSTGRES_PASSWORD}
+  database: shop
+  query: SELECT id, total::numeric(12, 2) AS total FROM orders
+```
+
+The query runs in a read-only transaction and streams through `COPY`, so it must be a single `SELECT`, `VALUES` or `TABLE` statement. TLS with certificate and host name verification is the default. Set `sslrootcert` to a CA file for a private authority, or set `sslmode` to `require` (encrypted, not verified) or `disable`.
+
+`numeric(p, s)` becomes a decimal, and `numeric` without a precision stays exact text. JSON becomes text. Types such as `money`, `oid` and `inet`, and infinite dates, are rejected; convert them in the query, for example with `::text`.
 
 ### Prerequisites
 

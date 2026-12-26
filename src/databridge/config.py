@@ -76,8 +76,20 @@ class ClickHouseSource(SourceConfig):
     query: str = Field(min_length=1)
 
 
+class PostgreSQLSource(SourceConfig):
+    type: Literal["postgresql"]
+    host: str = Field(min_length=1)
+    port: Integer = Field(default=5432, ge=1, le=65535)
+    username: str = Field(min_length=1)
+    password: SecretStr
+    database: str = Field(min_length=1)
+    query: str = Field(min_length=1)
+    sslmode: Literal["verify-full", "require", "disable"] = "verify-full"
+    sslrootcert: str | None = Field(default=None, min_length=1)
+
+
 type PipelineSource = Annotated[
-    SQLiteSource | ClickHouseSource, Field(discriminator="type")
+    SQLiteSource | ClickHouseSource | PostgreSQLSource, Field(discriminator="type")
 ]
 
 

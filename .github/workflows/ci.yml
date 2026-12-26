@@ -45,3 +45,32 @@ jobs:
         run: curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8123/ping
       - run: uv sync --locked --extra clickhouse
       - run: uv run --locked --extra clickhouse pytest tests/integration/test_clickhouse_live.py
+
+  postgresql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgresql:
+        image: postgres:17
+        env:
+          POSTGRES_USER: reader
+          POSTGRES_PASSWORD: synthetic-pw
+          POSTGRES_DB: databridge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reader -d databridge"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABRIDGE_TEST_POSTGRESQL_HOST: localhost
+      DATABRIDGE_TEST_POSTGRESQL_PORT: "5432"
+      DATABRIDGE_TEST_POSTGRESQL_USER: reader
+      DATABRIDGE_TEST_POSTGRESQL_PASSWORD: synthetic-pw
+      DATABRIDGE_TEST_POSTGRESQL_DATABASE: databridge
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install uv==0.9.18
+      - run: uv sync --locked --extra postgresql
+      - run: uv run --locked --extra postgresql pytest tests/integration/test_postgresql_live.py
