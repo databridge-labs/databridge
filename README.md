@@ -107,8 +107,8 @@ flowchart TD
 | --- | --- | --- |
 | Python 3.12 | Configuration, connectors, orchestration, metadata, CLI and dashboard | Partial |
 | Arrow interchange and compute | PyArrow record batches and compute APIs | Partial |
-| Additional processing | Selective Polars, optional DuckDB | Planned backend integration |
-| Connectivity | sqlite3, SQLAlchemy, vendor drivers / ADBC | SQLite extraction verified |
+| Additional processing | Optional Polars or DuckDB, added when a feature needs them | Planned |
+| Connectivity | sqlite3, vendor drivers / ADBC | SQLite and ClickHouse extraction tested |
 | Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV implemented; others planned |
 | Interfaces | Typer, Python SDK, native Streamlit | CLI and SDK available; dashboard planned |
 | Build and tests | Ubuntu, Docker, uv, Hatchling, pytest | Available |
