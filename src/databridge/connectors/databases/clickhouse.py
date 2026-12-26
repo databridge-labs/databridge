@@ -1,15 +1,20 @@
 """Optional ClickHouse HTTP connector using Arrow streaming."""
 
+import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from importlib import import_module
-from typing import cast
+from typing import Any, cast
 
 import pyarrow as pa
 
 from databridge.config import ClickHouseSource
 from databridge.connectors.base import SourceConnector
 from databridge.exceptions import ConfigurationError, ExtractionError
+
+_DATETIME = re.compile(r"DateTime(?:\('([^']+)'\))?")
+# ClickHouse sends these as bare integers or raw bytes, which loses their meaning.
+_AMBIGUOUS = re.compile(r"\b(?:DateTime|Enum8|Enum16|IPv4|IPv6|U?Int128|U?Int256)\b")
 
 
 class ClickHouseConnector(SourceConnector):
@@ -22,12 +27,22 @@ class ClickHouseConnector(SourceConnector):
             raise ConfigurationError("Batch size must be positive.")
         try:
             driver = import_module("clickhouse_connect")
-            errors = import_module("clickhouse_connect.driver.exceptions")
+            driver_errors = import_module("clickhouse_connect.driver.exceptions")
+            http_errors = import_module("urllib3.exceptions")
         except ImportError:
             raise ConfigurationError(
-                "ClickHouse requires the optional clickhouse-connect driver."
+                "ClickHouse requires the optional clickhouse-connect driver. "
+                "Install databridge with the 'clickhouse' extra."
             ) from None
-        driver_error = cast(type[Exception], errors.ClickHouseError)
+        failures = cast(
+            tuple[type[Exception], ...],
+            (
+                driver_errors.ClickHouseError,
+                http_errors.HTTPError,
+                OSError,
+                pa.ArrowException,
+            ),
+        )
         config = self._config
         try:
             client = driver.get_client(
@@ -40,24 +55,73 @@ class ClickHouseConnector(SourceConnector):
                 database=config.database,
                 settings={"readonly": 1},
             )
-        except (driver_error, OSError):
+        except failures:
             raise ExtractionError("ClickHouse connection failed.") from None
-        try:
+        with closing(client):
             try:
-                stream = client.query_arrow_stream(config.query)
-            except (driver_error, OSError):
+                timezones = _datetime_columns(client, config.query)
+                response = client.raw_stream(
+                    config.query,
+                    settings={"output_format_arrow_string_as_string": 1},
+                    fmt="ArrowStream",
+                )
+            except failures:
                 raise ExtractionError("ClickHouse query failed.") from None
-            with stream as tables:
-                yield _batches(iter(tables), batch_size, driver_error)
-        finally:
-            client.close()
+            with closing(response):
+                try:
+                    reader = pa.ipc.open_stream(response)
+                except failures:
+                    raise ExtractionError("ClickHouse query failed.") from None
+                yield _batches(reader, batch_size, timezones, failures)
+
+
+def _datetime_columns(client: Any, query: str) -> dict[str, str]:
+    """Map DateTime columns to time zones; reject types Arrow cannot identify."""
+    statement = query.rstrip().rstrip(";")
+    described = client.query(f"DESCRIBE TABLE (\n{statement}\n)")
+    timezones: dict[str, str] = {}
+    for name, declared, *_ in described.result_rows:
+        base = declared
+        for wrapper in ("LowCardinality(", "Nullable("):
+            if base.startswith(wrapper):
+                base = base[len(wrapper) : -1]
+        if match := _DATETIME.fullmatch(base):
+            timezones[name] = match[1] or "UTC"
+        elif _AMBIGUOUS.search(base):
+            raise ExtractionError(
+                f"ClickHouse column {name!r} has a type that cannot be extracted "
+                "faithfully. Convert it in the query, for example with toString()."
+            )
+    return timezones
 
 
 def _batches(
-    stream: Iterator[pa.Table], batch_size: int, driver_error: type[Exception]
+    reader: pa.RecordBatchStreamReader,
+    batch_size: int,
+    timezones: dict[str, str],
+    failures: tuple[type[Exception], ...],
 ) -> Iterator[pa.RecordBatch]:
+    empty = True
     try:
-        for table in stream:
-            yield from table.to_batches(max_chunksize=batch_size)
-    except (driver_error, OSError, pa.ArrowException):
+        for batch in reader:
+            for offset in range(0, batch.num_rows, batch_size):
+                empty = False
+                yield _restore_datetimes(batch.slice(offset, batch_size), timezones)
+        if empty:
+            yield _restore_datetimes(
+                pa.RecordBatch.from_pylist([], schema=reader.schema), timezones
+            )
+    except failures:
         raise ExtractionError("ClickHouse streaming failed.") from None
+
+
+def _restore_datetimes(
+    batch: pa.RecordBatch, timezones: dict[str, str]
+) -> pa.RecordBatch:
+    """Turn epoch seconds back into timestamps."""
+    for index, field in enumerate(batch.schema):
+        if field.name in timezones:
+            dtype = pa.timestamp("s", tz=timezones[field.name])
+            column = batch.column(index).cast(pa.int64()).cast(dtype)
+            batch = batch.set_column(index, field.with_type(dtype), column)
+    return batch

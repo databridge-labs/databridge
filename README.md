@@ -25,7 +25,7 @@ DataBridge is a data integration engine designed to connect heterogeneous source
 DataBridge is implemented in Python and uses PyArrow for columnar processing. Existing optimized libraries provide computation without custom native extensions. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
 > [!IMPORTANT]
-> DataBridge is in early development. SQLite-to-CSV execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; live-server verification is not established. Other connectors and managed execution are planned. APIs may change.
+> DataBridge is in early development. SQLite-to-CSV execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; it is tested against a ClickHouse 26.12 server with synthetic data. Other connectors and managed execution are planned. APIs may change.
 
 ## Why DataBridge?
 
@@ -145,6 +145,22 @@ Duration: 0.010 seconds
 ```
 
 The demo creates a new `quickstart-demo/` directory and refuses to overwrite an existing one. Use a fresh checkout or rename your previous demo directory before repeating. For Windows PowerShell, use `Get-Content quickstart-demo/customers.csv` instead of `cat` if preferred. See the [website](https://databridge.xanmoy.com/) for the product overview and [documentation](https://databridge.xanmoy.com/docs/) for configuration details.
+
+### ClickHouse source (experimental)
+
+Install the optional driver with `uv sync --locked --extra clickhouse`, then configure the source:
+
+```yaml
+source:
+  type: clickhouse
+  host: ${CLICKHOUSE_HOST}
+  username: ${CLICKHOUSE_USER}
+  password: ${CLICKHOUSE_PASSWORD}
+  database: default
+  query: SELECT number AS id FROM numbers(10000)
+```
+
+TLS on port 8443 is the default. `DateTime` columns are extracted as timestamps. Enum, IP address and 128/256-bit integer columns, and `DateTime` nested inside another type, are rejected because their Arrow form loses meaning; convert them in the query, for example with `toString(status)`.
 
 ### Prerequisites
 
