@@ -22,3 +22,29 @@ jobs:
       - name: Restore runner workspace ownership
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+  clickhouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.12
+        env:
+          CLICKHOUSE_USER: reader
+          CLICKHOUSE_PASSWORD: synthetic-pw
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "wget -q --spider http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABRIDGE_TEST_CLICKHOUSE_HOST: localhost
+      DATABRIDGE_TEST_CLICKHOUSE_PORT: "8123"
+      DATABRIDGE_TEST_CLICKHOUSE_USER: reader
+      DATABRIDGE_TEST_CLICKHOUSE_PASSWORD: synthetic-pw
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx install uv==0.9.18
+      - run: uv sync --locked --extra clickhouse
+      - run: uv run --locked --extra clickhouse pytest tests/integration/test_clickhouse_live.py
