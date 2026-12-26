@@ -17,7 +17,7 @@ def resolve_environment(value: object, depth: int = 0) -> object:
         def replace(match: re.Match[str]) -> str:
             name = match.group(1)
             if name not in os.environ:
-                raise ConfigurationError("Required environment variable is missing.")
+                raise ConfigurationError(f"Environment variable {name!r} is not set.")
             return os.environ[name]
 
         return _REFERENCE.sub(replace, value)

@@ -61,14 +61,20 @@ def stage_csv(
                 for batch in _upstream_batches(batches):
                     if schema is None:
                         schema = batch.schema
-                        writer = csv.CSVWriter(stream, schema)
+                        try:
+                            writer = csv.CSVWriter(stream, schema)
+                        except pa.ArrowException:
+                            raise _serialization_error(batch) from None
                     elif not schema.equals(batch.schema, check_metadata=True):
                         raise DestinationError(
                             "Destination schema changed.", code="schema_changed"
                         )
                     if writer is None:
                         raise DestinationError("CSV writer was not initialized.")
-                    writer.write_batch(batch)
+                    try:
+                        writer.write_batch(batch)
+                    except pa.ArrowException:
+                        raise _serialization_error(batch) from None
                     rows += batch.num_rows
                 if writer is None:
                     raise DestinationError(
@@ -170,3 +176,18 @@ def _sync_directory(path: Path) -> None:
             os.close(descriptor)
     except OSError:
         logging.getLogger(__name__).warning("CSV directory synchronization failed.")
+
+
+def _serialization_error(batch: pa.RecordBatch) -> DestinationError:
+    """Name the columns that CSV cannot represent."""
+    rejected = []
+    for field, column in zip(batch.schema, batch.columns, strict=True):
+        single = pa.RecordBatch.from_arrays([column], schema=pa.schema([field]))
+        try:
+            csv.write_csv(single, pa.BufferOutputStream())
+        except pa.ArrowException:
+            rejected.append(f"{field.name!r} ({field.type})")
+    detail = f" Unsupported columns: {', '.join(rejected)}." if rejected else ""
+    return DestinationError(
+        f"CSV serialization failed.{detail}", code="serialization_failed"
+    )

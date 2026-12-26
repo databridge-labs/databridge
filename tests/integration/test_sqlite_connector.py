@@ -156,3 +156,24 @@ def test_inferred_schema_rejects_precision_loss(database: Path) -> None:
         SQLiteConnector(config).open_batches(2) as stream,
     ):
         list(stream)
+
+
+def test_schema_change_names_column_and_remedy(database: Path) -> None:
+    query = "SELECT id, CASE id WHEN 1 THEN NULL ELSE id END AS late FROM items"
+    with (
+        pytest.raises(
+            ExtractionError, match=r"'late' \(null to int64\).*source.schema"
+        ),
+        SQLiteConnector(source(database, query)).open_batches(1) as stream,
+    ):
+        list(stream)
+
+
+def test_oversized_parameter(database: Path) -> None:
+    config = source(database, "SELECT :value AS x")
+    config.parameters = {"value": 2**70}
+    with (
+        pytest.raises(ExtractionError),
+        SQLiteConnector(config).open_batches(1),
+    ):
+        pytest.fail("Parameter should be rejected.")

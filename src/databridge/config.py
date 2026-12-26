@@ -113,7 +113,16 @@ def load_config(path: Path) -> PipelineConfig:
     except (OSError, UnicodeError, yaml.YAMLError, RecursionError):
         raise ConfigurationError("Unable to read a valid YAML configuration.") from None
     except ValidationError as exc:
-        count = exc.error_count()
-        raise ConfigurationError(
-            f"Configuration failed validation ({count} error(s))."
-        ) from None
+        raise ConfigurationError(_describe(exc)) from None
+
+
+def _describe(exc: ValidationError) -> str:
+    """List each invalid field and the reason, never the rejected value."""
+    lines = [f"Configuration failed validation ({exc.error_count()} error(s))."]
+    for error in exc.errors(include_url=False, include_input=False):
+        location = ".".join(str(part) for part in error["loc"]) or "document"
+        reason = error["msg"]
+        if error["type"] == "union_tag_invalid":  # Its message repeats the value.
+            reason = f"Expected one of {error['ctx']['expected_tags']}"
+        lines.append(f"  {location}: {reason}")
+    return "\n".join(lines)
