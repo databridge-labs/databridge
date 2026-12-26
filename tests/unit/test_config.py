@@ -63,6 +63,67 @@ def test_environment_resolution(
     assert source.path == "private.db"
 
 
+def test_alias_expansion_is_bounded(tmp_path: Path) -> None:
+    lines = ["a0: &a0 [x, x, x, x, x, x, x, x, x]"]
+    for level in range(1, 30):
+        aliases = ", ".join([f"*a{level - 1}"] * 9)
+        lines.append(f"a{level}: &a{level} [{aliases}]")
+    path = tmp_path / "pipeline.yaml"
+    path.write_text("\n".join(lines))
+    with pytest.raises(ConfigurationError, match="too many values"):
+        load_config(path)
+
+
+def test_recursive_alias_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "pipeline.yaml"
+    path.write_text("a: &a [*a, *a, *a]")
+    with pytest.raises(ConfigurationError, match="recursive"):
+        load_config(path)
+
+
+def test_shared_alias_is_allowed(tmp_path: Path) -> None:
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(
+        VALID
+        + "transformations: {select: &columns [id]}\n"
+        + "quality: {required_columns: *columns}\n"
+    )
+    assert load_config(path).quality.required_columns == ["id"]
+
+
+def test_typed_environment_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CH_PORT", "9443")
+    monkeypatch.setenv("CH_SECURE", "false")
+    monkeypatch.setenv("BATCH", "250")
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(
+        VALID.replace(
+            "type: sqlite\n  path: input.db",
+            "type: clickhouse\n  host: localhost\n  username: reader\n"
+            "  password: test\n  port: ${CH_PORT}\n  secure: ${CH_SECURE}",
+        )
+        + "execution: {batch_size: '${BATCH}'}\n"
+    )
+    config = load_config(path)
+    assert isinstance(config.source, ClickHouseSource)
+    assert config.source.port == 9443
+    assert config.source.secure is False
+    assert config.execution.batch_size == 250
+
+
+@pytest.mark.parametrize("value", ["", "ten", "-1", "1.5", "1000001"])
+def test_invalid_environment_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("BATCH", value)
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(VALID + "execution: {batch_size: '${BATCH}'}\n")
+    with pytest.raises(ConfigurationError):
+        load_config(path)
+
+
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError):
         load_config(tmp_path / "missing.yaml")

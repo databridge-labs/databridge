@@ -1,13 +1,40 @@
 """Validated pipeline configuration."""
 
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+)
 
 from databridge.exceptions import ConfigurationError
 from databridge.security.secrets import resolve_environment
+
+_MAX_VALUES = 100_000
+
+
+def _parse_integer(value: object) -> object:
+    """Accept decimal text, because environment references resolve to strings."""
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,18}", value):
+        return int(value)
+    return value
+
+
+def _parse_boolean(value: object) -> object:
+    if isinstance(value, str):
+        return {"true": True, "false": False}.get(value.lower(), value)
+    return value
+
+
+type Integer = Annotated[int, BeforeValidator(_parse_integer)]
+type Boolean = Annotated[bool, BeforeValidator(_parse_boolean)]
 
 
 class StrictModel(BaseModel):
@@ -37,8 +64,8 @@ class SQLiteSource(SourceConfig):
 class ClickHouseSource(SourceConfig):
     type: Literal["clickhouse"]
     host: str = Field(min_length=1)
-    port: int = Field(default=8443, ge=1, le=65535)
-    secure: bool = True
+    port: Integer = Field(default=8443, ge=1, le=65535)
+    secure: Boolean = True
     username: str = Field(min_length=1)
     password: SecretStr
     database: str = Field(default="default", min_length=1)
@@ -57,7 +84,7 @@ class CsvDestination(StrictModel):
 
 
 class Execution(StrictModel):
-    batch_size: int = Field(default=50_000, ge=1, le=1_000_000)
+    batch_size: Integer = Field(default=50_000, ge=1, le=1_000_000)
 
 
 class TransformationConfig(StrictModel):
@@ -101,6 +128,22 @@ UniqueKeyLoader.add_constructor(
 )
 
 
+def _count_values(value: object, seen: dict[int, int | None]) -> int:
+    """Count values after alias expansion, visiting each shared node once."""
+    if not isinstance(value, dict | list):
+        return 1
+    if id(value) in seen:
+        known = seen[id(value)]
+        if known is None:
+            raise ConfigurationError("YAML aliases must not be recursive.")
+        return known
+    seen[id(value)] = None
+    items = value.values() if isinstance(value, dict) else value
+    total = 1 + sum(_count_values(item, seen) for item in items)
+    seen[id(value)] = total
+    return total
+
+
 def load_config(path: Path) -> PipelineConfig:
     """Load a bounded YAML document without exposing configuration values."""
     try:
@@ -109,6 +152,8 @@ def load_config(path: Path) -> PipelineConfig:
         if len(raw) > 1_048_576:
             raise ConfigurationError("Configuration exceeds 1 MiB.")
         data = yaml.load(raw.decode("utf-8"), Loader=UniqueKeyLoader)
+        if _count_values(data, {}) > _MAX_VALUES:
+            raise ConfigurationError("Configuration contains too many values.")
         return PipelineConfig.model_validate(resolve_environment(data))
     except (OSError, UnicodeError, yaml.YAMLError, RecursionError):
         raise ConfigurationError("Unable to read a valid YAML configuration.") from None
