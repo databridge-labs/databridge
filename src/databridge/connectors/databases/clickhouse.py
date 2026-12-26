@@ -44,6 +44,8 @@ class ClickHouseConnector(SourceConnector):
             ),
         )
         config = self._config
+        # Older drivers append a FORMAT clause without removing the semicolon.
+        query = config.query.rstrip().rstrip(";")
         try:
             client = driver.get_client(
                 host=config.host,
@@ -59,9 +61,9 @@ class ClickHouseConnector(SourceConnector):
             raise ExtractionError("ClickHouse connection failed.") from None
         with closing(client):
             try:
-                timezones = _datetime_columns(client, config.query)
+                timezones = _datetime_columns(client, query)
                 response = client.raw_stream(
-                    config.query,
+                    query,
                     settings={"output_format_arrow_string_as_string": 1},
                     fmt="ArrowStream",
                 )
@@ -77,8 +79,7 @@ class ClickHouseConnector(SourceConnector):
 
 def _datetime_columns(client: Any, query: str) -> dict[str, str]:
     """Map DateTime columns to time zones; reject types Arrow cannot identify."""
-    statement = query.rstrip().rstrip(";")
-    described = client.query(f"DESCRIBE TABLE (\n{statement}\n)")
+    described = client.query(f"DESCRIBE TABLE (\n{query}\n)")
     timezones: dict[str, str] = {}
     for name, declared, *_ in described.result_rows:
         base = declared
