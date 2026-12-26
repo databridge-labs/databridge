@@ -64,6 +64,17 @@ def test_empty_batch(tmp_path: Path) -> None:
     assert target.read_text().splitlines() == ['"id"']
 
 
+def test_unsupported_column_is_named(tmp_path: Path) -> None:
+    batch = pa.record_batch({"id": [1], "tags": [["a"]]})
+    with pytest.raises(DestinationError, match=r"'tags' \(list<") as caught:
+        write_csv(
+            [batch], CsvDestination(type="csv", path=str(tmp_path / "output.csv"))
+        )
+    assert caught.value.code == "serialization_failed"
+    assert "'id'" not in str(caught.value)
+    assert not list(tmp_path.iterdir())
+
+
 def test_missing_schema(tmp_path: Path) -> None:
     target = tmp_path / "output.csv"
     config = CsvDestination(type="csv", path=str(target))
