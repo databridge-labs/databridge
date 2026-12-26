@@ -5,9 +5,10 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pyarrow.parquet as pq
 import pytest
 
-from databridge.config import PipelineConfig
+from databridge.config import ParquetDestination, PipelineConfig
 from databridge.engine.runner import run_pipeline
 from databridge.quality.completeness import QualityError
 
@@ -64,3 +65,14 @@ def test_run_pipeline_late_quality_failure(tmp_path: Path) -> None:
         run_pipeline(config)
     assert target.read_text() == "original"
     assert not list(tmp_path.glob(".databridge-*"))
+
+
+def test_run_pipeline_to_parquet(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    target = tmp_path / "output.parquet"
+    config.destination = ParquetDestination(type="parquet", path=str(target))
+    assert run_pipeline(config).rows_loaded == 2
+    assert pq.read_table(target).to_pylist() == [
+        {"customer_id": 1, "name": "Alice"},
+        {"customer_id": 2, "name": None},
+    ]

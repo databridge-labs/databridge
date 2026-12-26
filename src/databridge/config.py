@@ -96,6 +96,16 @@ class CsvDestination(FileDestination):
     type: Literal["csv"]
 
 
+class ParquetDestination(FileDestination):
+    type: Literal["parquet"]
+    compression: Literal["snappy", "zstd", "none"] = "snappy"
+
+
+type PipelineDestination = Annotated[
+    CsvDestination | ParquetDestination, Field(discriminator="type")
+]
+
+
 class Execution(StrictModel):
     batch_size: Integer = Field(default=50_000, ge=1, le=1_000_000)
 
@@ -114,7 +124,7 @@ class PipelineConfig(StrictModel):
     version: Literal[1]
     pipeline: PipelineInfo
     source: PipelineSource
-    destination: CsvDestination
+    destination: PipelineDestination
     execution: Execution = Field(default_factory=Execution)
     transformations: TransformationConfig = Field(default_factory=TransformationConfig)
     quality: QualityConfig = Field(default_factory=QualityConfig)
@@ -178,7 +188,10 @@ def _describe(exc: ValidationError) -> str:
     """List each invalid field and the reason, never the rejected value."""
     lines = [f"Configuration failed validation ({exc.error_count()} error(s))."]
     for error in exc.errors(include_url=False, include_input=False):
-        location = ".".join(str(part) for part in error["loc"]) or "document"
+        parts = [str(part) for part in error["loc"]]
+        if parts[0:1] in (["source"], ["destination"]):
+            del parts[1:2]  # Pydantic inserts the connector type here.
+        location = ".".join(parts) or "document"
         reason = error["msg"]
         if error["type"] == "union_tag_invalid":  # Its message repeats the value.
             reason = f"Expected one of {error['ctx']['expected_tags']}"

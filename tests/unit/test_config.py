@@ -158,6 +158,8 @@ def test_unknown_source(tmp_path: Path) -> None:
     "content, expected",
     [
         (VALID.replace("path: output.csv", "pth: hidden"), "destination.pth"),
+        (VALID.replace("path: input.db", "pth: hidden"), "source.pth"),
+        (VALID.replace("type: csv", "type: hidden"), "'csv', 'parquet'"),
         (VALID + "execution: {batch_size: 0}\n", "execution.batch_size"),
         (VALID.replace("type: sqlite", "type: hidden"), "'sqlite', 'clickhouse'"),
         (VALID.replace("input.db", "${MISSING_TEST_VARIABLE}"), "MISSING_TEST_VAR"),

@@ -5,8 +5,10 @@ Set DATABRIDGE_TEST_CLICKHOUSE_HOST, _PORT, _USER and _PASSWORD to run these tes
 
 import csv
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pyarrow.parquet as pq
 import pytest
 
 from databridge.config import PipelineConfig
@@ -20,11 +22,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _run(
-    tmp_path: Path, query: str, *, password: str | None = None
-) -> tuple[int, list[list[str]]]:
-    target = tmp_path / "output.csv"
-    config = PipelineConfig.model_validate(
+def _config(
+    query: str, destination: dict[str, str], password: str | None = None
+) -> PipelineConfig:
+    return PipelineConfig.model_validate(
         {
             "version": 1,
             "pipeline": {"name": "clickhouse-live"},
@@ -37,11 +38,19 @@ def _run(
                 "password": password or os.environ[f"{_PREFIX}PASSWORD"],
                 "query": query,
             },
-            "destination": {"type": "csv", "path": str(target)},
+            "destination": destination,
             "execution": {"batch_size": 1000},
         }
     )
-    result = run_pipeline(config)
+
+
+def _run(
+    tmp_path: Path, query: str, *, password: str | None = None
+) -> tuple[int, list[list[str]]]:
+    target = tmp_path / "output.csv"
+    result = run_pipeline(
+        _config(query, {"type": "csv", "path": str(target)}, password)
+    )
     with target.open(newline="") as stream:
         return result.rows_loaded, list(csv.reader(stream))
 
@@ -93,3 +102,16 @@ def test_rejected_query(tmp_path: Path, query: str) -> None:
 def test_wrong_password(tmp_path: Path) -> None:
     with pytest.raises(ExtractionError, match="connection failed"):
         _run(tmp_path, "SELECT 1", password="incorrect")
+
+
+def test_parquet_keeps_types(tmp_path: Path) -> None:
+    target = tmp_path / "output.parquet"
+    config = _config(
+        "SELECT toDateTime('2026-01-01 00:00:00', 'UTC') AS at, [1, 2] AS tags, "
+        "toUUID('00000000-0000-0000-0000-000000000001') AS id",
+        {"type": "parquet", "path": str(target)},
+    )
+    assert run_pipeline(config).rows_loaded == 1
+    row = pq.read_table(target).to_pylist()[0]
+    assert row["at"] == datetime(2026, 1, 1, tzinfo=UTC)
+    assert row["tags"] == [1, 2]

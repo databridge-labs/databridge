@@ -25,7 +25,7 @@ DataBridge is a data integration engine designed to connect heterogeneous source
 DataBridge is implemented in Python and uses PyArrow for columnar processing. Existing optimized libraries provide computation without custom native extensions. DataBridge is designed for local and self-hosted workloads without requiring a distributed cluster or a hosted service.
 
 > [!IMPORTANT]
-> DataBridge is in early development. SQLite-to-CSV execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; it is tested against a ClickHouse 26.12 server with synthetic data. Other connectors and managed execution are planned. APIs may change.
+> DataBridge is in early development. SQLite to CSV or Parquet execution, the CLI and Python SDK are available. ClickHouse is experimental and requires an optional driver; it is tested against a ClickHouse 26.12 server with synthetic data. Other connectors and managed execution are planned. APIs may change.
 
 ## Why DataBridge?
 
@@ -37,7 +37,7 @@ Data integration should not require a new collection of one-off scripts for ever
 | Columnar processing | Apache Arrow record batches as the common interchange format |
 | Python-first execution | Python orchestration and optimized library APIs |
 | Explicit quality | Schema consistency and completeness checks, with broader rules planned |
-| Reliable delivery | Staged CSV publication; other destinations are planned |
+| Reliable delivery | Staged CSV and Parquet publication; other destinations are planned |
 | Extensibility | Connector contracts and a planned plugin ecosystem |
 | Local-first | No mandatory external control plane or cloud service |
 
@@ -51,6 +51,7 @@ Data integration should not require a new collection of one-off scripts for ever
 | Column projection and renaming | Available |
 | Schema consistency and required-column validation | Available |
 | Atomic CSV destination | Available |
+| Atomic Parquet destination | Available |
 | Pipeline run command and Python SDK | Available |
 | ClickHouse source (optional driver) | Experimental |
 | Additional connectors, scheduling and console | Planned |
@@ -109,7 +110,7 @@ flowchart TD
 | Arrow interchange and compute | PyArrow record batches and compute APIs | Partial |
 | Additional processing | Optional Polars or DuckDB, added when a feature needs them | Planned |
 | Connectivity | sqlite3, vendor drivers / ADBC | SQLite and ClickHouse extraction tested |
-| Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV implemented; others planned |
+| Destinations | Arrow CSV / IPC / Parquet, database drivers | CSV and Parquet implemented; others planned |
 | Interfaces | Typer, Python SDK, native Streamlit | CLI and SDK available; dashboard planned |
 | Build and tests | Ubuntu, Docker, uv, Hatchling, pytest | Available |
 
@@ -145,6 +146,20 @@ Duration: 0.010 seconds
 ```
 
 The demo creates a new `quickstart-demo/` directory and refuses to overwrite an existing one. Use a fresh checkout or rename your previous demo directory before repeating. For Windows PowerShell, use `Get-Content quickstart-demo/customers.csv` instead of `cat` if preferred. See the [website](https://databridge.xanmoy.com/) for the product overview and [documentation](https://databridge.xanmoy.com/docs/) for configuration details.
+
+### Parquet destination
+
+Parquet keeps column types that CSV turns into text. It uses the same staging, `mode` and file permission rules as CSV:
+
+```yaml
+destination:
+  type: parquet
+  path: output/customers.parquet
+  mode: overwrite
+  compression: zstd # snappy (default), zstd or none
+```
+
+Small batches are combined into row groups of about 128,000 rows or 64 MiB. For SQLite, declare `source.schema` if a column can be entirely null, so that it keeps its intended type.
 
 ### ClickHouse source (experimental)
 
@@ -198,7 +213,7 @@ Validate the example pipeline without connecting to a database:
 uv run databridge validate examples/pipelines/sqlite-to-csv.yaml
 ```
 
-The configuration supports a single SQLite source, CSV destination, optional projection/renaming and required-column quality checks. End-to-end SQLite-to-CSV execution is available. Environment references use `${VARIABLE}` in string values, and can also supply port, TLS and batch size settings.
+The configuration supports a single source, a CSV or Parquet destination, optional projection/renaming and required-column quality checks. Environment references use `${VARIABLE}` in string values, and can also supply port, TLS and batch size settings.
 
 The version command currently reports `0.1.0`. Exit with `exit` when finished.
 
@@ -260,10 +275,13 @@ databridge/
 │   ├── cli.py
 │   ├── config.py
 │   ├── connectors/
+│   ├── destinations/       # staging, CSV, Parquet
 │   ├── engine/             # extraction, transformation, validation
 │   ├── quality/
 │   ├── monitoring/
-│   └── security/
+│   ├── security/
+│   ├── registry.py
+│   └── sdk.py
 ├── tests/
 ├── examples/pipelines/
 ├── compose.yaml
