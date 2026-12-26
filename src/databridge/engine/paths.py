@@ -2,13 +2,15 @@
 
 from pathlib import Path
 
-from databridge.config import PipelineConfig, SQLiteSource
+from databridge.config import FileDestination, PipelineConfig, SQLiteSource
 from databridge.exceptions import ConfigurationError
 
 
 def validate_paths(config: PipelineConfig) -> None:
     """Reject source aliases and SQLite companion files before execution."""
-    if not isinstance(config.source, SQLiteSource):
+    if not isinstance(config.source, SQLiteSource) or not isinstance(
+        config.destination, FileDestination
+    ):
         return
     try:
         source = Path(config.source.path).resolve()

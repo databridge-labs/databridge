@@ -49,8 +49,12 @@ class PipelineInfo(StrictModel):
 SQLiteType = Literal["int64", "float64", "string", "binary"]
 
 
-class SourceConfig(StrictModel):
+class ConnectorConfig(StrictModel):
     type: str
+
+
+class SourceConfig(ConnectorConfig):
+    pass
 
 
 class SQLiteSource(SourceConfig):
@@ -77,10 +81,19 @@ type PipelineSource = Annotated[
 ]
 
 
-class CsvDestination(StrictModel):
-    type: Literal["csv"]
+class DestinationConfig(ConnectorConfig):
+    pass
+
+
+class FileDestination(DestinationConfig):
+    """Settings shared by destinations that publish one local file."""
+
     path: str = Field(min_length=1)
     mode: Literal["overwrite", "error"] = "error"
+
+
+class CsvDestination(FileDestination):
+    type: Literal["csv"]
 
 
 class Execution(StrictModel):

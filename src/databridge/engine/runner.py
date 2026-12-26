@@ -6,7 +6,7 @@ from time import perf_counter
 
 from databridge.config import PipelineConfig
 from databridge.connectors.registry import ConnectorRegistry
-from databridge.destinations.csv import stage_csv
+from databridge.destinations.registry import DestinationRegistry, default_destinations
 from databridge.engine.extractor import extract
 from databridge.engine.paths import validate_paths
 from databridge.engine.transformer import transform_batches
@@ -22,13 +22,16 @@ class PipelineResult:
 
 
 def run_pipeline(
-    config: PipelineConfig, registry: ConnectorRegistry | None = None
+    config: PipelineConfig,
+    registry: ConnectorRegistry | None = None,
+    destinations: DestinationRegistry | None = None,
 ) -> PipelineResult:
     """Stream batches and publish only after successful source closure."""
     started = perf_counter()
     validate_paths(config)
+    connector = (destinations or default_destinations()).create(config.destination)
     with ExitStack() as destination, extract(config, registry) as batches:
         transformed = transform_batches(batches, config.transformations)
         validated = validate_batches(transformed, config.quality)
-        rows = destination.enter_context(stage_csv(validated, config.destination))
+        rows = destination.enter_context(connector.stage(validated))
     return PipelineResult(rows_loaded=rows, duration_seconds=perf_counter() - started)
