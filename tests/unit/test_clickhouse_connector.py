@@ -59,7 +59,7 @@ def _install(
     response: io.BytesIO,
     types: dict[str, str],
 ) -> SimpleNamespace:
-    calls = SimpleNamespace(closed=False, described="", response=response)
+    calls = SimpleNamespace(closed=False, described="", streamed="")
 
     def query(statement: str) -> SimpleNamespace:
         calls.described = statement
@@ -67,6 +67,7 @@ def _install(
 
     def raw_stream(query: str, settings: object, fmt: str) -> io.BytesIO:
         assert fmt == "ArrowStream"
+        calls.streamed = query
         return response
 
     def close() -> None:
@@ -168,10 +169,11 @@ def test_ambiguous_types_are_rejected(
     assert calls.closed
 
 
-def test_trailing_semicolon_and_comment(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_trailing_semicolon(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _install(
         monkeypatch, io.BytesIO(_ipc(pa.table({"id": [1]}))), {"id": "Int64"}
     )
     with _connector("SELECT 1 AS id; \n").open_batches(2) as stream:
         list(stream)
     assert calls.described == "DESCRIBE TABLE (\nSELECT 1 AS id\n)"
+    assert calls.streamed == "SELECT 1 AS id"
