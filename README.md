@@ -182,7 +182,7 @@ Validate the example pipeline without connecting to a database:
 uv run databridge validate examples/pipelines/sqlite-to-csv.yaml
 ```
 
-The configuration supports a single SQLite source, CSV destination, optional projection/renaming and required-column quality checks. End-to-end SQLite-to-CSV execution is available. Environment references use `${VARIABLE}` in string values.
+The configuration supports a single SQLite source, CSV destination, optional projection/renaming and required-column quality checks. End-to-end SQLite-to-CSV execution is available. Environment references use `${VARIABLE}` in string values, and can also supply port, TLS and batch size settings.
 
 The version command currently reports `0.1.0`. Exit with `exit` when finished.
 
