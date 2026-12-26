@@ -33,11 +33,6 @@ jobs:
           CLICKHOUSE_PASSWORD: synthetic-pw
         ports:
           - 8123:8123
-        options: >-
-          --health-cmd "wget -q --spider http://127.0.0.1:8123/ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
     env:
       DATABRIDGE_TEST_CLICKHOUSE_HOST: localhost
       DATABRIDGE_TEST_CLICKHOUSE_PORT: "8123"
@@ -46,5 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: pipx install uv==0.9.18
+      - name: Wait for ClickHouse
+        run: curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8123/ping
       - run: uv sync --locked --extra clickhouse
       - run: uv run --locked --extra clickhouse pytest tests/integration/test_clickhouse_live.py
