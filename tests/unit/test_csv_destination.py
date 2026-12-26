@@ -6,6 +6,7 @@ import os
 import stat
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 
 import pyarrow as pa
 import pytest
@@ -227,3 +228,34 @@ def test_staged_csv_rolls_back_on_source_close_failure(tmp_path: Path) -> None:
     assert caught.value is failure
     assert target.read_text() == "original"
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions only.")
+@pytest.mark.parametrize("mode", ["error", "overwrite"])
+def test_new_file_respects_umask(
+    tmp_path: Path, mode: Literal["error", "overwrite"]
+) -> None:
+    target = tmp_path / "output.csv"
+    previous = os.umask(0o027)
+    try:
+        write_csv(
+            [pa.record_batch({"id": [1]})],
+            CsvDestination(type="csv", path=str(target), mode=mode),
+        )
+    finally:
+        os.umask(previous)
+    assert target.stat().st_mode & 0o777 == 0o640
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions only.")
+@pytest.mark.parametrize("permissions", [0o600, 0o644, 0o664])
+def test_overwrite_keeps_permissions(tmp_path: Path, permissions: int) -> None:
+    target = tmp_path / "output.csv"
+    target.write_text("original")
+    target.chmod(permissions)
+    write_csv(
+        [pa.record_batch({"id": [1]})],
+        CsvDestination(type="csv", path=str(target), mode="overwrite"),
+    )
+    assert target.read_text().splitlines() == ['"id"', "1"]
+    assert target.stat().st_mode & 0o777 == permissions
